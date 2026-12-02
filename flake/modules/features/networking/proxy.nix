@@ -907,6 +907,16 @@
       users.users.sing-box.uid = mkIf config.modules.proxy.singbox.enable (mkDefault 960);
       users.groups.sing-box.gid = mkIf config.modules.proxy.singbox.enable (mkDefault 960);
 
+      # root (nix-daemon) is in exclude_uid_range but still resolves through dns-in -> fakeip, then dials the
+      # fake address directly and times out. socks5h hands the hostname to sing-box instead.
+      systemd.services.nix-daemon.environment =
+        mkIf (config.modules.proxy.singbox.enable && config.modules.proxy.singbox.dns)
+          {
+            all_proxy = "socks5h://127.0.0.1:1080";
+            https_proxy = "socks5h://127.0.0.1:1080";
+            no_proxy = "localhost,127.0.0.1";
+          };
+
       systemd.services.sing-box = mkIf config.modules.proxy.singbox.enable {
         after = [
           "network-online.target"
