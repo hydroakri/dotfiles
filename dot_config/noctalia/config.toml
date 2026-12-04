@@ -5,9 +5,7 @@ ui_scale = 1.0
 [audio]
 enable_overdrive = false
 enable_sounds = false
-notification_sound = ""
 sound_volume = 0.5
-volume_change_sound = ""
 
 [backdrop]
 blur_intensity = 0.5
@@ -20,10 +18,10 @@ order = [ "default" ]
     [bar.default]
     auto_hide = false
     background_opacity = 1.0
-    border = "outline"
+    border = "outline_variant"
     border_width = 0.0
     capsule = true
-    capsule_fill = "surface_variant"
+    capsule_fill = "surface_container"
     capsule_opacity = 0.19999998807907104
     capsule_padding = 4.0
     capsule_thickness = 0.75999999046325684
@@ -141,7 +139,7 @@ active_opacity = 1.0
 active_scale = 1.0
 auto_hide = false
 background_opacity = 0.87999999523162842
-border = "outline"
+border = "outline_variant"
 border_width = 0.0
 concave_edge_corners = true
 cross_axis_padding = 8
@@ -160,7 +158,6 @@ magnification_scale = 1.4500000476837158
 main_axis_padding = 16
 margin_edge = 0
 margin_ends = 0
-monitors = []
 pinned = []
 position = "bottom"
 radius = 16
@@ -362,23 +359,16 @@ scale = 1.0
     volume_output = true
     wifi = true
 
-[plugin_settings."avivbintangaringga/nix-monitor"]
-clean_command = "nh clean all --keep 5"
-hide_update_button = true
-
 [plugin_settings."mdj2812/mihomo-control"]
 panel_placement = "attached"
 refresh_interval = 60
-
-[plugin_settings."noctalia/translator"]
-target_lang = "cn"
 
 [plugin_settings."noctalia/wallhaven"]
 download_dir = "/home/hydroakri/Pictures/Wallpapers"
 
 [plugins]
 auto_update = "all"
-enabled = [ "raycursive/niri-displays", "noctalia/wallhaven", "noctalia/translator", "mdj2812/mihomo-control" ]
+enabled = [ "raycursive/niri-displays", "noctalia/wallhaven", "mdj2812/mihomo-control" ]
 
     [[plugins.source]]
     enabled = true
@@ -393,7 +383,6 @@ enabled = [ "raycursive/niri-displays", "noctalia/wallhaven", "noctalia/translat
     name = "community"
 
 [shell]
-app_icon_colorize = false
 avatar_path = ""
 button_borders = true
 card_borders = true
@@ -722,15 +711,9 @@ type = "sysmon"
 stat = "net_tx"
 type = "sysmon"
 
-[widget.nix-monitor]
-type = "avivbintangaringga/nix-monitor:nix-monitor"
-
 [widget.output_volume]
 device = "output"
 type = "volume"
-
-[widget.pulse]
-type = "lowcache/claude-companion:pulse"
 
 [widget.ram]
 stat = "ram_used"
