@@ -56,10 +56,13 @@
   environment.sessionVariables.WINEFSYNC = lib.mkDefault "1";
   users.groups.gamemode = { };
 
-  services.scx = {
+  services.scx-loader = {
     enable = lib.mkOverride 900 true;
-    scheduler = lib.mkOverride 900 "scx_lavd";
-    extraArgs = [ "--autopower" ];
+    config = {
+      default_sched = lib.mkOverride 900 "scx_lavd";
+      # Loader's Auto default is --autopilot, which conflicts with --autopower.
+      scheds.scx_lavd.auto_mode = [ "--autopower" ];
+    };
   };
 
   networking.firewall = {

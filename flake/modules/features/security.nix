@@ -356,7 +356,8 @@
     systemd.services.NetworkManager.serviceConfig =
       lib.mkIf (config.services.displayManager.enable && config.networking.networkmanager.enable)
         {
-          CapabilityBoundingSet = "~CAP_AUDIT_WRITE CAP_BPF CAP_DAC_OVERRIDE CAP_KILL CAP_SYS_CHROOT CAP_SYS_MODULE";
+          # 26.11's NM module sets CAP_CHOWN here; keep the denylist form.
+          CapabilityBoundingSet = lib.mkForce "~CAP_AUDIT_WRITE CAP_BPF CAP_DAC_OVERRIDE CAP_KILL CAP_SYS_CHROOT CAP_SYS_MODULE";
           DeviceAllow = "/dev/net/tun";
           DevicePolicy = "closed";
           # NM 需要能连 /run/dbus/

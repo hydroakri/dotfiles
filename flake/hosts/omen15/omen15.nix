@@ -158,8 +158,8 @@
     config.sops.templates."ssh/allowed_signers".path;
 
   boot = {
-    kernelPackages = pkgs.cachyosKernels.linuxPackages-cachyos-bore-lto-x86_64-v3;
-    # kernelPackages = pkgs.linuxPackages_xanmod_stable;
+    kernelPackages = pkgs.linuxPackages_xanmod_stable;
+    # kernelPackages = pkgs.cachyosKernels.linuxPackages-cachyos-bore-lto-x86_64-v3;
     kernelParams = [ "amd_pstate=active" ];
     kernelModules = [ "kvm-amd" ];
     initrd.kernelModules = [ "amdgpu" ];
@@ -228,8 +228,8 @@
   };
   environment.systemPackages = [
     pkgs.nbfc-linux
-    # Unstable pkgs: strata needs rustc >= 1.96, 26.05 ships 1.95. Not inputs.strata.packages (second nixpkgs).
-    (pkgs.unstable.callPackage "${inputs.strata}/package.nix" { })
+    # strata needs rustc >= 1.96. Not inputs.strata.packages (second nixpkgs).
+    (pkgs.callPackage "${inputs.strata}/package.nix" { })
     # Source-only input (flake = false): upstream's own flake would instantiate a second nixpkgs; its nodePackages.asar no longer exists.
     (pkgs.callPackage "${inputs.claude-desktop}/pkgs/claude-desktop.nix" {
       nodePackages.asar = pkgs.asar;
