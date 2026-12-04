@@ -611,11 +611,13 @@
     services.stalwart = {
       enable = true;
       # 26.11 的构建链接无前缀 jemalloc（接管 malloc/free），与全局 hardened_malloc 预加载冲突：启动即 SEGV。见 hosts/oci/README.md
+      # buildRustPackage 的 hook 读 cargoBuildFeatures/cargoCheckFeatures（由原参数派生），覆盖 buildFeatures 不生效。
       package = pkgs.stalwart_0_15.overrideAttrs (old: {
         buildInputs = map (
           p: if p == pkgs.rust-jemalloc-sys-unprefixed then pkgs.rust-jemalloc-sys else p
         ) old.buildInputs;
-        buildFeatures = lib.remove "jemallocator/unprefixed_malloc_on_supported_platforms" old.buildFeatures;
+        cargoBuildFeatures = lib.remove "jemallocator/unprefixed_malloc_on_supported_platforms" old.cargoBuildFeatures;
+        cargoCheckFeatures = lib.remove "jemallocator/unprefixed_malloc_on_supported_platforms" old.cargoCheckFeatures;
       });
       stateVersion = config.system.stateVersion; # 首次启用，跟系统本身对齐
       openFirewall = true; # 自动开放 settings.server.listener 里声明的端口
