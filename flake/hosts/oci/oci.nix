@@ -331,6 +331,8 @@
         "crowdsecurity/nginx"
       ];
       settings = {
+        # 26.11 默认 .../data（空库）；旧 DB、hub 与已注册 machine 都在 state/，凭据文件才对得上
+        config.config_paths.data_dir = "/var/lib/crowdsec/state";
         config.api = {
           server = {
             enable = true;
@@ -608,6 +610,13 @@
     # TODO: services.stalwart 被钉在 0.15.5；stalwart_0_16 与此 module 不兼容，等 module 跟上再升级。
     services.stalwart = {
       enable = true;
+      # 26.11 的构建链接无前缀 jemalloc（接管 malloc/free），与全局 hardened_malloc 预加载冲突：启动即 SEGV。见 hosts/oci/README.md
+      package = pkgs.stalwart_0_15.overrideAttrs (old: {
+        buildInputs = map (
+          p: if p == pkgs.rust-jemalloc-sys-unprefixed then pkgs.rust-jemalloc-sys else p
+        ) old.buildInputs;
+        buildFeatures = lib.remove "jemallocator/unprefixed_malloc_on_supported_platforms" old.buildFeatures;
+      });
       stateVersion = config.system.stateVersion; # 首次启用，跟系统本身对齐
       openFirewall = true; # 自动开放 settings.server.listener 里声明的端口
       credentials = {
