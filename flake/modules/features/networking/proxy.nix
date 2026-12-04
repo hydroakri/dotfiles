@@ -140,12 +140,10 @@
         oracle_ip.sopsFile = ../secrets/proxy-secrets.yaml;
         headscale-authkey.sopsFile = ../secrets/proxy-secrets.yaml;
       };
-      # 非 root 服务读取 → owner 必须显式设置（sops-nix 默认 root:root 0400）。
+      # 由 systemd LoadCredential 以 root 读取，服务用户不直接接触此文件。
       sops.secrets.xray-client = mkIf config.modules.proxy.xrayClient.enable {
         sopsFile = config.modules.proxy.xrayClient.sopsFile;
         format = "binary";
-        owner = "xray-client";
-        group = "xray-client";
         mode = "0400";
         restartUnits = [ "xray-client.service" ];
       };
@@ -1080,8 +1078,9 @@
         serviceConfig = {
           User = "xray-client";
           Group = "xray-client";
-          # -format json：sops 解密路径没有 .json 后缀
-          ExecStart = "${lib.getExe pkgs.xray} run -format json -c ${config.sops.secrets.xray-client.path}";
+          # xray ≥ 26.11 的 `run` 拒绝无扩展名的常规文件（-format 不能绕过）；凭据名自带 .json。
+          LoadCredential = "xray.json:${config.sops.secrets.xray-client.path}";
+          ExecStart = "${lib.getExe pkgs.xray} run -c %d/xray.json";
           Restart = "always";
           RestartSec = 5;
           StandardOutput = "null";
