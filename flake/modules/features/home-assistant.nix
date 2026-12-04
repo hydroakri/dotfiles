@@ -563,7 +563,6 @@ in
       config = {
         # Any key under homeassistant: makes HA lock location, time zone and URLs in the UI; null drops the module's time_zone default.
         homeassistant.time_zone = null;
-        http = { };
         frontend = { };
         sun = { };
         # the Android companion app refuses servers without it

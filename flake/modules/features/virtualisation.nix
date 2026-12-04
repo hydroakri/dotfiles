@@ -14,6 +14,11 @@
       enable = lib.mkDefault true;
       dockerCompat = lib.mkDefault true;
     };
+    # Podman 6 dropped the v1 registries.conf, so the old default search list is set explicitly.
+    virtualisation.containers.registries.settings.unqualified-search-registries = [
+      "docker.io"
+      "quay.io"
+    ];
     # 仅在非 aarch64 系统上启用 aarch64 模拟
     boot.binfmt.emulatedSystems =
       lib.subtractLists
