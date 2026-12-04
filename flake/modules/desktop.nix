@@ -19,7 +19,6 @@
         "kernel.printk" = "3 3 3 3";
       };
       consoleLogLevel = lib.mkDefault 3;
-      initrd.verbose = false;
       plymouth.enable = true;
       kernelParams = [
         # boot screen

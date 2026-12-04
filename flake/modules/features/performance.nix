@@ -2,7 +2,6 @@
   config,
   lib,
   pkgs,
-  inputs,
   ...
 }:
 let
@@ -11,10 +10,6 @@ let
   '';
 in
 {
-  # journald.settings is unstable-only; swap in unstable's journald module until it reaches 26.05.
-  disabledModules = [ "system/boot/systemd/journald.nix" ];
-  imports = [ "${inputs.unstable-frozen}/nixos/modules/system/boot/systemd/journald.nix" ];
-
   options.modules.performance.vendor = lib.mkOption {
     type = lib.types.enum [
       "amd"
@@ -205,9 +200,9 @@ in
       ];
     };
     systemd.oomd.enable = lib.mkDefault false;
-    services.scx = lib.mkIf pkgs.stdenv.hostPlatform.isx86_64 {
+    services.scx-loader = lib.mkIf pkgs.stdenv.hostPlatform.isx86_64 {
       enable = lib.mkDefault true;
-      scheduler = lib.mkDefault "scx_rusty";
+      config.default_sched = lib.mkDefault "scx_rusty";
     };
     # Process priority optimization (desktop only — cachyos rules target interactive workloads)
     services.ananicy = lib.mkIf config.services.displayManager.enable {

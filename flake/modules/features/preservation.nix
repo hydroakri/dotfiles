@@ -24,8 +24,6 @@
   };
 
   config = lib.mkIf config.modules.preservation.enable {
-    boot.initrd.systemd.enable = lib.mkDefault true;
-
     # persistentPath 必须在 initrd 阶段就真实挂载好，否则 inInitrd 的 bind mount/symlink
     # 挂到的只是 tmpfiles 顺手建出的空占位文件（挂载本身不报错，只有内容是空的）
     fileSystems.${config.modules.preservation.persistentPath}.neededForBoot = true;

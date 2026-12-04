@@ -115,6 +115,9 @@ Developer Services → Email Delivery:
 ## 7. 已知的坑,重新部署時會再踩一次
 
 - `services.stalwart` 之類模組的預設使用者名/資料目錄名字跟 `stateVersion` 掛鉤(見 `oci.nix` 裡對應註解),第一次部署遇到 assertion 失敗多半是這個
+- `services.stalwart` 的 26.11 構建鏈接無前綴 jemalloc(接管 `malloc`/`free`),跟 `security.nix` 的全局 `graphene-hardened-light` 預加載衝突,啟動即 SEGV(無日誌、無 coredump,`core_pattern` 已丟棄)——`oci.nix` 用帶前綴的 `rust-jemalloc-sys` 重編。nixpkgs 改動 stalwart 構建後,以 `systemctl start stalwart` 實測為準(帶/不帶前綴的 jemalloc soname 都是 `libjemalloc.so.2`,不能用 NEEDED 區分;要看它導出的符號:`nm -D` 不應有裸 `malloc`/`free`,只該有 `_rjem_*`);升到 0.16/1.x 是分步、需遷移資料的破壞性升級,見 TODO
+- crowdsec 的 `data_dir` 在 26.11 預設從 `/var/lib/crowdsec/state` 改成 `.../data`,但 `/etc/crowdsec/*_credentials.yaml` 會保留——舊憑證配空庫,crowdsec 啟動即 `machine not found` 並 fatal。`oci.nix` 已把 `data_dir` 釘回 `state`;若要換回預設,先刪 `local_api_credentials.yaml` 讓 `crowdsec-setup` 重新註冊
+- crowdsec 的 `data_dir` 搬家時若第一次激活就失敗,`crowdsec-firewall-bouncer-register` 可能已對空庫重新註冊並覆寫 `/var/lib/crowdsec-firewall-bouncer-register/api-key.cred`;`data_dir` 釘回後 bouncer 會 `API error: access forbidden`,退出時還會清空 `CROWDSEC_CHAIN`(防火牆封禁失效)。修法:刪掉 `api-key.cred` 再 `systemctl restart crowdsec-firewall-bouncer`,register 會刪舊登記並重新註冊
 - ente 的 `_secret` 是 museum preStart 自己讀檔案(非 root),不是走 systemd LoadCredential——所有餵給 `services.ente.api.settings.*._secret` 的 sops secret 都要設 `owner = "ente"`,不然 `/run/secrets/<name>` 預設 root:root 0400 讀不到,`ente.service` 起不來
 - `services.ente.api.nginx.enable` 那個模組自帶的 nginx 集成把 upstream 寫死在 `localhost:8080`,跟 `services.stalwart` 的 JMAP/webadmin(`127.0.0.1:8080`)撞——已經關掉這個集成,museum 自己改監聽 `settings.http.port = 8082`,nginx vhost 手動寫
 - `jwt.secret` 這個 key museum 要求 **URL-safe base64**(`base64.URLEncoding`,`-`/`_` 不是 `+`/`/`),`key.encryption`/`key.hash` 才是一般 standard base64——`openssl rand -base64` 產出的是 standard,直接餵給 `jwt.secret` 有機率(產出的隨機值剛好含 `+`或`/`)炸出 `Could not decode jwt-secret: illegal base64 data`。生成 `jwt.secret` 要用:

@@ -331,28 +331,32 @@
         "crowdsecurity/nginx"
       ];
       settings = {
-        general.api.server = {
-          enable = true;
-          # 默认 127.0.0.1:8080 跟 stalwart 的 JMAP/webadmin 监听端口撞车
-          listen_uri = "127.0.0.1:8081";
+        # 26.11 默认 .../data（空库）；旧 DB、hub 与已注册 machine 都在 state/，凭据文件才对得上
+        config.config_paths.data_dir = "/var/lib/crowdsec/state";
+        config.api = {
+          server = {
+            enable = true;
+            # 默认 127.0.0.1:8080 跟 stalwart 的 JMAP/webadmin 监听端口撞车
+            listen_uri = "127.0.0.1:8081";
+            online_client.credentials_path = "/etc/crowdsec/online_api_credentials.yaml";
+          };
+          client.credentials_path = "/etc/crowdsec/local_api_credentials.yaml";
         };
-        lapi.credentialsFile = "/etc/crowdsec/local_api_credentials.yaml";
-        capi.credentialsFile = "/etc/crowdsec/online_api_credentials.yaml";
+        acquisitions = [
+          {
+            source = "journalctl";
+            journalctl_filter = [ "_SYSTEMD_UNIT=sshd.service" ];
+            labels.type = "syslog";
+          }
+          {
+            # nginx access/error log 都走 nixos 默认的 stdout/stderr → journal，
+            # 没有落文件，只能从这边的 journalctl 拿
+            source = "journalctl";
+            journalctl_filter = [ "_SYSTEMD_UNIT=nginx.service" ];
+            labels.type = "nginx";
+          }
+        ];
       };
-      localConfig.acquisitions = [
-        {
-          source = "journalctl";
-          journalctl_filter = [ "_SYSTEMD_UNIT=sshd.service" ];
-          labels.type = "syslog";
-        }
-        {
-          # nginx access/error log 都走 nixos 默认的 stdout/stderr → journal，
-          # 没有落文件，只能从这边的 journalctl 拿
-          source = "journalctl";
-          journalctl_filter = [ "_SYSTEMD_UNIT=nginx.service" ];
-          labels.type = "nginx";
-        }
-      ];
     };
     # crowdsec-firewall-bouncer-register.service 的 StateDirectory 也声明了
     # "crowdsec"，会让 systemd 把该路径建成符号链接，跟 crowdsec.service 自己用
@@ -361,12 +365,6 @@
       StateDirectory = lib.mkForce "crowdsec-firewall-bouncer-register";
       ReadWritePaths = [ "/var/lib/crowdsec" ];
     };
-    # register 脚本调用裸 cscli（不带 -c），走 cscli 默认路径
-    # /etc/crowdsec/config.yaml；crowdsec.service 自己的配置只写在 nix store 里，
-    # 从没落到这个默认路径上，镜像一份过去让裸 cscli 也能找到同一份配置
-    environment.etc."crowdsec/config.yaml".source =
-      (pkgs.formats.yaml { }).generate "crowdsec.yaml"
-        config.services.crowdsec.settings.general;
     services.crowdsec-firewall-bouncer = {
       enable = true;
       registerBouncer = {
@@ -557,9 +555,6 @@
     # Museum（API server）+ web 前端（Photos/Accounts/Cast/Albums）。四个 web 子域名
     services.ente.api = {
       enable = true;
-      # Pinned to unstable: 26.05's museum 1.3.36 panics in golang-migrate on migrations already
-      # applied by 1.3.63. Drop when 26.05 catches up.
-      package = inputs.unstable-frozen.legacyPackages.${pkgs.stdenv.hostPlatform.system}.museum;
       nginx.enable = false; # 跟 stalwart JMAP 撞 127.0.0.1:8080，见 README
       domain = "ente-api.hydroakri.cc";
       enableLocalDB = true;
@@ -601,8 +596,6 @@
 
     services.ente.web = {
       enable = true;
-      # 钉到 unstable：上游改写了 photos-v1.3.36 tag，26.05 的 fetchFromGitHub hash 对不上。
-      package = inputs.unstable-frozen.legacyPackages.${pkgs.stdenv.hostPlatform.system}.ente-web;
       domains = {
         photos = "ente-photos.hydroakri.cc";
         accounts = "ente-accounts.hydroakri.cc";
@@ -617,6 +610,15 @@
     # TODO: services.stalwart 被钉在 0.15.5；stalwart_0_16 与此 module 不兼容，等 module 跟上再升级。
     services.stalwart = {
       enable = true;
+      # 26.11 的构建链接无前缀 jemalloc（接管 malloc/free），与全局 hardened_malloc 预加载冲突：启动即 SEGV。见 hosts/oci/README.md
+      # buildRustPackage 的 hook 读 cargoBuildFeatures/cargoCheckFeatures（由原参数派生），覆盖 buildFeatures 不生效。
+      package = pkgs.stalwart_0_15.overrideAttrs (old: {
+        buildInputs = map (
+          p: if p == pkgs.rust-jemalloc-sys-unprefixed then pkgs.rust-jemalloc-sys else p
+        ) old.buildInputs;
+        cargoBuildFeatures = lib.remove "jemallocator/unprefixed_malloc_on_supported_platforms" old.cargoBuildFeatures;
+        cargoCheckFeatures = lib.remove "jemallocator/unprefixed_malloc_on_supported_platforms" old.cargoCheckFeatures;
+      });
       stateVersion = config.system.stateVersion; # 首次启用，跟系统本身对齐
       openFirewall = true; # 自动开放 settings.server.listener 里声明的端口
       credentials = {
@@ -881,9 +883,6 @@
 
     services.atticd = {
       enable = true;
-      # Pinned to unstable: 26.05's snapshot lacks migrations already applied to this host's postgres
-      # by unstable's. Drop when 26.05 catches up.
-      package = inputs.unstable-frozen.legacyPackages.${pkgs.stdenv.hostPlatform.system}.attic-server;
       environmentFile = config.sops.templates."attic-env".path;
     };
     users.users.atticd = {
@@ -978,9 +977,6 @@
 
     services.ntfy-sh = {
       enable = true;
-      # Pinned to unstable: 26.05's ntfy 2.26 refuses a cache.db already migrated to schema v9 by 2.28.
-      # Drop when 26.05 catches up.
-      package = inputs.unstable-frozen.legacyPackages.${pkgs.stdenv.hostPlatform.system}.ntfy-sh;
       settings = {
         listen-http = "127.0.0.1:8084";
         base-url = "https://ntfy.hydroakri.cc";
