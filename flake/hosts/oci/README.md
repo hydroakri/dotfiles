@@ -197,7 +197,7 @@ https://rss.hydroakri.cc/gh/net4people-bbs.xml
 
 `services.stalwart` 只會渲染 0.15 的 TOML。0.16 只讀存儲用的 `config.json`,域名、帳號、監聽器、證書、路由都在資料庫,用 `stalwart-cli apply` 的計劃檔設定。`stalwart.nix` 自帶 `stalwart.service`(單元名不變,restic 的停啟和 acme 的重載鉤子照舊)。
 
-- `autostart = false`:單元已定義但不自啟。0.16 在 0.15 的資料上正常啟動不算遷移。切換完成後改成 `true` 再部署。
+- `autostart`:只對資料已遷到 0.16 的主機設 `true`。0.16 在 0.15 的資料上正常啟動不算遷移,所以全新安裝或災難恢復時,先設 `false` 部署,走完下面的步驟再改成 `true`。
 - `/etc/stalwart/plan.ndjson`:5 個監聽器(25/587 STARTTLS、465/993 隱式 TLS、`127.0.0.1:8080` HTTP)、域名的 catch-all `@hydroakri.cc` → `me@hydroakri.cc`(官方遷移腳本不帶,漏了會讓 `me@` 以外的收件人全部 550)、證書(`File` 引用 acme 目錄)、`oci-email-delivery` relay(不含帳密)、出站路由。字段寫法在 0.16.27 上對還原副本實際應用過。不含任何密鑰。
 - 不在計劃檔裡、切換時一次性導入:帳號、域名、DKIM(官方遷移腳本生成的 `export.json`)、relay 帳密、admin 帳號。
 

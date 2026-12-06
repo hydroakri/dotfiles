@@ -10,8 +10,8 @@
   ...
 }:
 let
-  # Stays false until the 0.15 -> 0.16 data migration has run: a normal start of 0.16 on 0.15 data is not a migration.
-  autostart = false;
+  # Only true for a host whose data is already migrated to 0.16: a normal start of 0.16 on 0.15 data is not a migration.
+  autostart = true;
 
   stalwart = pkgs.stalwart_0_16;
   dataDir = "/var/lib/stalwart-mail";
