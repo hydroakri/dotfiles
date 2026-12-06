@@ -52,6 +52,17 @@ let
       };
     }
     {
+      # The official migration script does not carry the 0.15 catch-all address (@hydroakri.cc) over; without it any
+      # recipient other than me@ is rejected with 550.
+      "@type" = "upsert";
+      object = "Domain";
+      matchOn = [ "name" ];
+      value.hydroakri = {
+        name = "hydroakri.cc";
+        catchAllAddress = "me@hydroakri.cc";
+      };
+    }
+    {
       "@type" = "create"; # Certificate has no natural key, so this is not idempotent: apply once
       object = "Certificate";
       value.default = {
