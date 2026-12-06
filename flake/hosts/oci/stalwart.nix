@@ -97,7 +97,14 @@ let
 in
 {
   environment.etc."stalwart/plan.ndjson".source = planFile;
-  environment.systemPackages = [ pkgs.stalwart-cli ];
+  environment.systemPackages = [
+    pkgs.stalwart-cli
+    (pkgs.writeShellApplication {
+      name = "stalwart-cutover-secrets";
+      runtimeInputs = [ pkgs.jq ];
+      text = builtins.readFile ./stalwart-cutover-secrets.sh;
+    })
+  ];
 
   users.groups.${identifier} = { };
   users.users.${identifier} = {

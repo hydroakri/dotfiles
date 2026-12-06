@@ -207,8 +207,8 @@ https://rss.hydroakri.cc/gh/net4people-bbs.xml
 2. `systemctl stop stalwart`。
 3. 最終備份:`restic-stalwart-mail backup /var/lib/stalwart-mail --tag pre-0.16`、`restic-stalwart-mail check --read-data`、`cp -a /var/lib/stalwart-mail /var/lib/stalwart-mail.v015-backup`、打包拉到別機並核對 sha256。不要用 `restic-backups-stalwart-mail.service`,它的 cleanup 會再把 stalwart 啟動。
 4. 部署(此時單元不自啟)。
-5. 恢復模式啟動 0.16(**清庫,不可逆**):`STALWART_RECOVERY_MODE=1`、`STALWART_RECOVERY_ADMIN=admin:<臨時密碼>`,單元加 `IPAddressDeny=any` / `IPAddressAllow=localhost` 和預加載屏蔽。
-6. `stalwart-cli apply --file export.json`,再 `--file /etc/stalwart/plan.ndjson`,再導入 relay 帳密和 admin 帳號。
+5. 恢復模式啟動 0.16(**清庫,不可逆**):`STALWART_RECOVERY_MODE=1`、`STALWART_RECOVERY_ADMIN=admin:<臨時密碼>`,`systemd-run` 以 `User=stalwart-mail` 並帶 `stalwart.nix` 裡同一組加固選項(用 root 跑會留下 root 所有的資料檔,之後正常單元讀不了),加 `IPAddressDeny=any` / `IPAddressAllow=localhost`。
+6. `stalwart-cli apply --file export.json`,再 `--file /etc/stalwart/plan.ndjson`,再 `stalwart-cutover-secrets ~/migration-v016/settings.json | stalwart-cli apply --stdin`(relay 帳密取自 0.15 的 `settings.json`,admin 密碼取自 `/run/secrets/stalwart_admin_password`;其中 admin 帳號是 `create`,只能跑一次)。
 7. 停恢復模式,`autostart = true` 部署,正常啟動。
 8. 驗證:四個埠和證書、IMAP 各資料夾數量與切換前一致、`me` 與 `me@hydroakri.cc` 兩種登入名、`stalwart.hydroakri.cc` 的 JMAP、真實外發一封、外部發進一封、夜間 restic 正常停啟、acme 續期後重載。
 
