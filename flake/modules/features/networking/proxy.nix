@@ -907,6 +907,7 @@
 
       # root (nix-daemon) is in exclude_uid_range but still resolves through dns-in -> fakeip, then dials the
       # fake address directly and times out. socks5h hands the hostname to sing-box instead.
+      # Lix socket-activates per-connection `nix-daemon@` instances (Accept=yes); nix-daemon.service never runs.
       systemd.services.nix-daemon.environment =
         mkIf (config.modules.proxy.singbox.enable && config.modules.proxy.singbox.dns)
           {
@@ -914,6 +915,7 @@
             https_proxy = "socks5h://127.0.0.1:1080";
             no_proxy = "localhost,127.0.0.1";
           };
+      systemd.services."nix-daemon@".environment = config.systemd.services.nix-daemon.environment;
 
       systemd.services.sing-box = mkIf config.modules.proxy.singbox.enable {
         after = [
