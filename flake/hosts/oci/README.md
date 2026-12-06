@@ -115,7 +115,7 @@ Developer Services → Email Delivery:
 ## 7. 已知的坑,重新部署時會再踩一次
 
 - `services.stalwart` 之類模組的預設使用者名/資料目錄名字跟 `stateVersion` 掛鉤(見 `oci.nix` 裡對應註解),第一次部署遇到 assertion 失敗多半是這個
-- `services.stalwart` 的 26.11 構建鏈接無前綴 jemalloc(接管 `malloc`/`free`),跟 `security.nix` 的全局 `graphene-hardened-light` 預加載衝突,啟動即 SEGV(無日誌、無 coredump,`core_pattern` 已丟棄)——`oci.nix` 對該服務加 `BindReadOnlyPaths=/dev/null:/etc/ld-nix.so.preload` 清空預加載(只影響此 unit,包不重編、走 cache;代價:stalwart 內 C 庫的 `malloc` 失去 hardened_malloc)。驗證以 `systemctl start stalwart` 實測為準;升到 0.16/1.x 是分步、需遷移資料的破壞性升級,見 TODO
+- `services.stalwart` 的 26.11 構建鏈接無前綴 jemalloc(接管 `malloc`/`free`),跟 `security.nix` 的全局 `graphene-hardened-light` 預加載衝突,啟動即 SEGV(無日誌、無 coredump,`core_pattern` 已丟棄)——`oci.nix` 對該服務加 `BindReadOnlyPaths=/dev/null:/etc/ld-nix.so.preload` 清空預加載(只影響此 unit,包不重編、走 cache;代價:stalwart 內 C 庫的 `malloc` 失去 hardened_malloc)。驗證以 `systemctl start stalwart` 實測為準;0.16 的 `stalwart.nix` 沿用同一招,切換步驟見第 12 節
 - crowdsec 的 `data_dir` 在 26.11 預設從 `/var/lib/crowdsec/state` 改成 `.../data`,但 `/etc/crowdsec/*_credentials.yaml` 會保留——舊憑證配空庫,crowdsec 啟動即 `machine not found` 並 fatal。`oci.nix` 已把 `data_dir` 釘回 `state`;若要換回預設,先刪 `local_api_credentials.yaml` 讓 `crowdsec-setup` 重新註冊
 - crowdsec 的 `data_dir` 搬家時若第一次激活就失敗,`crowdsec-firewall-bouncer-register` 可能已對空庫重新註冊並覆寫 `/var/lib/crowdsec-firewall-bouncer-register/api-key.cred`;`data_dir` 釘回後 bouncer 會 `API error: access forbidden`,退出時還會清空 `CROWDSEC_CHAIN`(防火牆封禁失效)。修法:刪掉 `api-key.cred` 再 `systemctl restart crowdsec-firewall-bouncer`,register 會刪舊登記並重新註冊
 - ente 的 `_secret` 是 museum preStart 自己讀檔案(非 root),不是走 systemd LoadCredential——所有餵給 `services.ente.api.settings.*._secret` 的 sops secret 都要設 `owner = "ente"`,不然 `/run/secrets/<name>` 預設 root:root 0400 讀不到,`ente.service` 起不來
@@ -192,3 +192,36 @@ https://rss.hydroakri.cc/gh/net4people-bbs.xml
 - 抓取失敗時保留上一版檔案並讓服務失敗;原因看 `journalctl -u github-issues-feeds`
 - 倉庫列表寫在 `oci.nix` 的 `ExecStart` 裡,加倉庫時要同時在 Miniflux 訂閱
 - 部署後不想等 2 分鐘的首次定時,執行 `systemctl start github-issues-feeds`
+
+## 12. Stalwart 0.16 切換(`stalwart.nix`)
+
+`services.stalwart` 只會渲染 0.15 的 TOML。0.16 只讀存儲用的 `config.json`,域名、帳號、監聽器、證書、路由都在資料庫,用 `stalwart-cli apply` 的計劃檔設定。`stalwart.nix` 自帶 `stalwart.service`(單元名不變,restic 的停啟和 acme 的重載鉤子照舊)。
+
+- `autostart`:只對資料已遷到 0.16 的主機設 `true`。0.16 在 0.15 的資料上正常啟動不算遷移,所以全新安裝或災難恢復時,先設 `false` 部署,走完下面的步驟再改成 `true`。
+- `/etc/stalwart/plan.ndjson`:5 個監聽器(25/587 STARTTLS、465/993 隱式 TLS、`127.0.0.1:8080` HTTP)、域名的 catch-all `@hydroakri.cc` → `me@hydroakri.cc`(官方遷移腳本不帶,漏了會讓 `me@` 以外的收件人全部 550)、證書(`File` 引用 acme 目錄)、`oci-email-delivery` relay(不含帳密)、出站路由。字段寫法在 0.16.27 上對還原副本實際應用過。不含任何密鑰。
+- 不在計劃檔裡、切換時一次性導入:帳號、域名、DKIM(官方遷移腳本生成的 `export.json`)、relay 帳密、admin 帳號。
+
+切換步驟(oci 上,root;每步失敗的處理見表):
+
+1. 切換前重做只讀導出:`migrate_v016.py dump` 再 `convert`,腳本固定在 commit `47df4c0`(sha256 `a7cf82b91f60d70aa6d03ef0fb0c53396cabd7b4248c0976e4aab23550a2f06d`)。
+2. `systemctl stop stalwart`。
+3. 最終備份:`restic-stalwart-mail backup /var/lib/stalwart-mail --tag pre-0.16`、`restic-stalwart-mail check --read-data`、`cp -a /var/lib/stalwart-mail /var/lib/stalwart-mail.v015-backup`、打包拉到別機並核對 sha256。不要用 `restic-backups-stalwart-mail.service`,它的 cleanup 會再把 stalwart 啟動。另外 `find /var/lib/stalwart-mail ! -user stalwart-mail` 必須為空(不然先 `chown -R`),恢復模式和正常單元都以 `stalwart-mail` 運行,讀不了別人名下 0600 的檔。
+4. 部署(此時單元不自啟)。
+5. 恢復模式啟動 0.16(**清庫,不可逆**):`STALWART_RECOVERY_MODE=1`、`STALWART_RECOVERY_ADMIN=admin:<臨時密碼>`,`systemd-run` 以 `User=stalwart-mail` 並帶 `stalwart.nix` 裡同一組加固選項(用 root 跑會留下 root 所有的資料檔,之後正常單元讀不了),加 `IPAddressDeny=any` / `IPAddressAllow=localhost`。
+6. `stalwart-cli apply --file export.json`,再 `--file /etc/stalwart/plan.ndjson`,再 `stalwart-cutover-secrets ~/migration-v016/settings.json | stalwart-cli apply --stdin`(relay 帳密取自 0.15 的 `settings.json`,admin 密碼取自 `/run/secrets/stalwart_admin_password`;其中 admin 帳號是 `create`,只能跑一次)。
+7. 停恢復模式,`autostart = true` 部署,正常啟動。
+8. 驗證:四個埠和證書、IMAP 各資料夾數量與切換前一致、`me` 與 `me@hydroakri.cc` 兩種登入名、`stalwart.hydroakri.cc` 的 JMAP、真實外發一封、外部發進一封、夜間 restic 正常停啟、acme 續期後重載。
+
+| 失敗點 | 判據 | 處理 |
+|---|---|---|
+| 步驟 3 備份核對 | 哈希不一致、`check` 報錯、數量對不上 | `systemctl start stalwart`(仍是 0.15),中止 |
+| 步驟 5 啟動 | 單元失敗或無監聽 | 停 0.16;`/var/lib/stalwart-mail` 改名保留;從 `.v015-backup` 複製回來;Nix 回到上一代;啟動 0.15;核對數量 |
+| 步驟 6 應用 | `apply` 報錯 | `export.json` 與計劃檔裡的 upsert 可重跑(證書那條 `create` 不能);仍不行則同上回退 |
+| 步驟 8 驗證 | 數量不一致、監聽器缺、證書不對 | 同上回退,前提是還沒收到外部郵件 |
+| 已收到外部郵件之後 | | 回退會丟這些郵件,不再屬於無損回退 |
+
+已知的取捨與未驗證項:
+
+- 0.16 啟動時從 GitHub 下載 WebUI(`Application.resourceUrl` 可改成本地檔,nixpkgs 有 `stalwart_0_16.webui`,但目前不在公共 cache,沒接上)。
+- 真實外發(經 OCI relay)、入站收信、證書續期後是否自動重讀,演練環境禁了外網,沒測過。
+- `MemoryDenyWriteExecute` 等沿用 0.15 module 的加固,0.16 下沒有單獨驗證。

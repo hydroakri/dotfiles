@@ -16,6 +16,8 @@
     ../../modules/core.nix
     ../../modules/server.nix
 
+    ./stalwart.nix
+
     # Feature modules
     ../../modules/features/performance.nix
     ../../modules/features/secrets/secrets.nix
@@ -135,7 +137,7 @@
         r2_bucket_ente = {
           owner = "ente";
         }; # ente 独立 bucket，S3 存 blob（照片/视频/缩图）
-        stalwart_admin_password = { }; # Stalwart fallback-admin，用来登录 /admin 做域名/邮箱/DKIM 设置
+        stalwart_admin_password = { }; # Stalwart admin 账号密码（0.16 切换时从运行时文件一次性导入），用来登录 /admin
         oci_email_delivery_username = {
           owner = "ente";
         };
@@ -602,62 +604,6 @@
         cast = "ente-cast.hydroakri.cc";
         albums = "ente-albums.hydroakri.cc";
         # domains.api 由 module 自动接管（api + web 都开时），不用手动设
-      };
-    };
-
-    # mail.*：SMTP/IMAP 不能走 Cloudflare Tunnel，DNS-only 直指公网 IP。domain/账号/DKIM/路由存在 Stalwart 数据库而非此 TOML，
-    # 经 web admin 设置（步骤见 hosts/oci/README.md）；25/587/465/993 直接暴露，默认 auto-ban 阈值偏松，需在 admin 里收紧。
-    # TODO: services.stalwart 被钉在 0.15.5；stalwart_0_16 与此 module 不兼容，等 module 跟上再升级。
-    services.stalwart = {
-      enable = true;
-      package = pkgs.stalwart_0_15; # 不重编，保留 cache；与全局 hardened_malloc 的冲突见下方 systemd 屏蔽
-      stateVersion = config.system.stateVersion; # 首次启用，跟系统本身对齐
-      openFirewall = true; # 自动开放 settings.server.listener 里声明的端口
-      credentials = {
-        admin_password = config.sops.secrets.stalwart_admin_password.path;
-      };
-      settings = {
-        server = {
-          hostname = "mail.hydroakri.cc";
-          tls.certificate = "default";
-          listener = {
-            smtp = {
-              bind = [ "0.0.0.0:25" ];
-              protocol = "smtp";
-            };
-            submission = {
-              bind = [ "0.0.0.0:587" ];
-              protocol = "smtp";
-            };
-            submissions = {
-              bind = [ "0.0.0.0:465" ];
-              protocol = "smtp";
-              tls.implicit = true;
-            };
-            imaps = {
-              bind = [ "0.0.0.0:993" ];
-              protocol = "imap";
-              tls.implicit = true;
-            };
-            # JMAP/管理 API（webadmin）只绑本机，nginx（stalwart.hydroakri.cc）代理进来，不直接对外开放
-            jmap = {
-              bind = [ "127.0.0.1:8080" ];
-              protocol = "http";
-              url = "https://mail.hydroakri.cc";
-            };
-          };
-        };
-
-        certificate.default = {
-          cert = "%{file:/var/lib/acme/hydroakri.cc/fullchain.pem}%";
-          private-key = "%{file:/var/lib/acme/hydroakri.cc/key.pem}%";
-          default = true;
-        };
-
-        authentication.fallback-admin = {
-          user = "admin";
-          secret = "%{file:/run/credentials/stalwart.service/admin_password}%";
-        };
       };
     };
 
@@ -1339,11 +1285,6 @@
       };
     };
     users.users.nginx.extraGroups = [ "acme" ];
-    # module 的默认使用者名字跟 stateVersion 挂钩：25.11 < 26.05，实际是 "stalwart-mail"
-    # 不是 "stalwart"
-    # 26.11 的 stalwart 链接无前缀 jemalloc，与全局 hardened_malloc 预加载冲突（启动即 SEGV）；仅对本服务清空预加载文件。见 README
-    systemd.services.stalwart.serviceConfig.BindReadOnlyPaths = [ "/dev/null:/etc/ld-nix.so.preload" ];
-    users.users.stalwart-mail.extraGroups = [ "acme" ]; # 复用现有 *.hydroakri.cc 证书，不用 Stalwart 自己再走一次 ACME
     services.nginx = {
       enable = true;
       recommendedProxySettings = true;
