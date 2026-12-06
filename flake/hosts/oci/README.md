@@ -205,7 +205,7 @@ https://rss.hydroakri.cc/gh/net4people-bbs.xml
 
 1. 切換前重做只讀導出:`migrate_v016.py dump` 再 `convert`,腳本固定在 commit `47df4c0`(sha256 `a7cf82b91f60d70aa6d03ef0fb0c53396cabd7b4248c0976e4aab23550a2f06d`)。
 2. `systemctl stop stalwart`。
-3. 最終備份:`restic-stalwart-mail backup /var/lib/stalwart-mail --tag pre-0.16`、`restic-stalwart-mail check --read-data`、`cp -a /var/lib/stalwart-mail /var/lib/stalwart-mail.v015-backup`、打包拉到別機並核對 sha256。不要用 `restic-backups-stalwart-mail.service`,它的 cleanup 會再把 stalwart 啟動。
+3. 最終備份:`restic-stalwart-mail backup /var/lib/stalwart-mail --tag pre-0.16`、`restic-stalwart-mail check --read-data`、`cp -a /var/lib/stalwart-mail /var/lib/stalwart-mail.v015-backup`、打包拉到別機並核對 sha256。不要用 `restic-backups-stalwart-mail.service`,它的 cleanup 會再把 stalwart 啟動。另外 `find /var/lib/stalwart-mail ! -user stalwart-mail` 必須為空(不然先 `chown -R`),恢復模式和正常單元都以 `stalwart-mail` 運行,讀不了別人名下 0600 的檔。
 4. 部署(此時單元不自啟)。
 5. 恢復模式啟動 0.16(**清庫,不可逆**):`STALWART_RECOVERY_MODE=1`、`STALWART_RECOVERY_ADMIN=admin:<臨時密碼>`,`systemd-run` 以 `User=stalwart-mail` 並帶 `stalwart.nix` 裡同一組加固選項(用 root 跑會留下 root 所有的資料檔,之後正常單元讀不了),加 `IPAddressDeny=any` / `IPAddressAllow=localhost`。
 6. `stalwart-cli apply --file export.json`,再 `--file /etc/stalwart/plan.ndjson`,再 `stalwart-cutover-secrets ~/migration-v016/settings.json | stalwart-cli apply --stdin`(relay 帳密取自 0.15 的 `settings.json`,admin 密碼取自 `/run/secrets/stalwart_admin_password`;其中 admin 帳號是 `create`,只能跑一次)。
