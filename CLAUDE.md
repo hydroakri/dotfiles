@@ -46,11 +46,15 @@ No test suite. Correctness = `nixos-rebuild build` succeeding + CI building all 
 
 ### Verification
 
-- Nix change (`flake/**`) → run `nixos-rebuild build --flake ./flake#<host>` (or `nix flake check ./flake`) before calling it done.
+- Nix change (`flake/**`) → run `nix flake check ./flake` (it covers the formatter and dead-code gate CI runs first; a host build does not) and `nixos-rebuild build --flake ./flake#<host>` before calling it done.
 - Non-nix change (dotfiles, `dot_config/`, `dot_zshrc`, `utils/`) → do **not** run `nix flake check` or `nixos-rebuild build`; it's irrelevant to those paths. `chezmoi diff`/`chezmoi apply` is the only check needed.
+- A build ran only if its result link exists. A background build runs as `cmd >"$out" 2>&1; echo "exit=$?" >>"$out"` (no pipe; a hook refuses piped background commands).
 - Never present a fix as root-caused until it's tested against live behavior, not just judged plausible from source. Two wrong "confident" fixes in a row on the same symptom = stop guessing, reproduce directly (run the binary by hand, curl the endpoint) before a third attempt.
 - Debug with safe, non-mutating commands first (logs, status, dry-run, read-only checks) to gather evidence before changing any config or state — don't jump straight to an edit-and-see fix loop.
 - A check that doesn't exercise the actual failure mode isn't verification. E.g. `restic check --read-data-subset` only proves a backup repo isn't corrupted, not that a restore produces usable data — for anything claimed "verified," confirm against the real thing it needs to survive (actually restore it, actually run the binary, actually hit the endpoint).
+- A log line that names an action proves it started, not that it finished. Cite the line or probe that records the outcome (row count, result link, status read, source) before stating "X succeeded"; otherwise label the claim inferred.
+- Service config change: run the daemon's own checker (e.g. `unbound-checkconf`, `sing-box check`) on the built config before asking for a switch, and run one read-only live probe before describing a data path as fact.
+- Migration: diff source objects field by field against the target (every address, alias, quota, forwarding rule) and list each source field with no counterpart before cutover; test each kind of traffic that existed before, including non-primary addresses.
 - Failover/fallback claims ("falls back to X when every member is down"): the test must start healthy, then break everything. A cold-start run takes a different code path (nothing selected yet) and proves nothing about the live steady state.
 - On a branch used for external device/hardware testing: don't commit or push a fix until the user explicitly confirms the overall test passed. A reported test *failure* is not permission to commit.
 - Destructive verification steps (restore → inspect → cleanup): separate commands, never bundled — cleanup must not run before the result is inspected.
@@ -61,6 +65,7 @@ No test suite. Correctness = `nixos-rebuild build` succeeding + CI building all 
 - Never rotate a secret that's fixed after first use without asking first (check the app's own docs — some secrets are baked into already-encrypted data at creation and rotating breaks it).
 - Any secret read via bare `._secret`/`.path` (not `sops.placeholder`) by a non-root service needs that service's `owner` set explicitly — sops-nix defaults to `root:root 0400`.
 - Don't add/remove/re-encrypt `.sops.yaml` recipients (no `sops updatekeys`) without user confirmation — it changes who can decrypt every secret in the file.
+- Any script written for the user to run must redact private keys, tokens and password hashes in everything it prints; name the redacted fields before handing it over.
 
 ### Module boundaries
 
