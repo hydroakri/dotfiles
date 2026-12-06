@@ -10,6 +10,14 @@
   home.homeDirectory = builtins.getEnv "HOME";
   home.stateVersion = "26.05";
 
+  # HM master and nixpkgs-unstable can briefly disagree on release after a lock update.
+  assertions = [
+    {
+      assertion = config.home.version.release == lib.versions.majorMinor pkgs.lib.version;
+      message = "home-manager release ${config.home.version.release} != nixpkgs ${lib.versions.majorMinor pkgs.lib.version}: run `nix flake update home-manager` (or wait for HM master to bump), then `chezmoi apply`.";
+    }
+  ];
+
   nix.package = pkgs.lix;
   nix.registry.nixpkgs.flake = inputs.nixpkgs;
   nix.settings = {
