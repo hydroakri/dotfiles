@@ -610,15 +610,7 @@
     # TODO: services.stalwart 被钉在 0.15.5；stalwart_0_16 与此 module 不兼容，等 module 跟上再升级。
     services.stalwart = {
       enable = true;
-      # 26.11 的构建链接无前缀 jemalloc（接管 malloc/free），与全局 hardened_malloc 预加载冲突：启动即 SEGV。见 hosts/oci/README.md
-      # buildRustPackage 的 hook 读 cargoBuildFeatures/cargoCheckFeatures（由原参数派生），覆盖 buildFeatures 不生效。
-      package = pkgs.stalwart_0_15.overrideAttrs (old: {
-        buildInputs = map (
-          p: if p == pkgs.rust-jemalloc-sys-unprefixed then pkgs.rust-jemalloc-sys else p
-        ) old.buildInputs;
-        cargoBuildFeatures = lib.remove "jemallocator/unprefixed_malloc_on_supported_platforms" old.cargoBuildFeatures;
-        cargoCheckFeatures = lib.remove "jemallocator/unprefixed_malloc_on_supported_platforms" old.cargoCheckFeatures;
-      });
+      package = pkgs.stalwart_0_15; # 不重编，保留 cache；与全局 hardened_malloc 的冲突见下方 systemd 屏蔽
       stateVersion = config.system.stateVersion; # 首次启用，跟系统本身对齐
       openFirewall = true; # 自动开放 settings.server.listener 里声明的端口
       credentials = {
@@ -1349,6 +1341,8 @@
     users.users.nginx.extraGroups = [ "acme" ];
     # module 的默认使用者名字跟 stateVersion 挂钩：25.11 < 26.05，实际是 "stalwart-mail"
     # 不是 "stalwart"
+    # 26.11 的 stalwart 链接无前缀 jemalloc，与全局 hardened_malloc 预加载冲突（启动即 SEGV）；仅对本服务清空预加载文件。见 README
+    systemd.services.stalwart.serviceConfig.BindReadOnlyPaths = [ "/dev/null:/etc/ld-nix.so.preload" ];
     users.users.stalwart-mail.extraGroups = [ "acme" ]; # 复用现有 *.hydroakri.cc 证书，不用 Stalwart 自己再走一次 ACME
     services.nginx = {
       enable = true;
