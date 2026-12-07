@@ -58,6 +58,7 @@ No test suite. Correctness = `nixos-rebuild build` succeeding + CI building all 
 - Failover/fallback claims ("falls back to X when every member is down"): the test must start healthy, then break everything. A cold-start run takes a different code path (nothing selected yet) and proves nothing about the live steady state.
 - On a branch used for external device/hardware testing: don't commit or push a fix until the user explicitly confirms the overall test passed. A reported test *failure* is not permission to commit.
 - Destructive verification steps (restore → inspect → cleanup): separate commands, never bundled — cleanup must not run before the result is inspected.
+- Before saying a host is safe to reboot, read its project notes and list every runtime-only step (hand-applied rules, mounts, scripts staged under temporary directories) with its re-apply command. Unit and config probes cannot see that state.
 
 ### Secrets (sops-nix)
 
