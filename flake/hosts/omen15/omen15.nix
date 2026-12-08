@@ -173,6 +173,8 @@
     ];
     extraModprobeConfig = ''
       options snd_hda_intel power_save=1
+      # AX201 蓝牙偶发 HCI Reset 超时 (-110) 后无法上电；禁用其 USB 自动休眠
+      options btusb enable_autosuspend=n
     '';
     loader.efi = {
       canTouchEfiVariables = true;
