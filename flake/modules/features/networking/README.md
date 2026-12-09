@@ -56,7 +56,7 @@
 |---|---|
 | `mixed-in`，`127.0.0.1:1080` | 始终开启，供显式配置走本地代理的应用使用，不受 `tun` 开关影响。 |
 | `dns-in`，`direct`，`127.0.0.1:53`（`singbox.dns=true` 时） | 系统解析器入口。对应路由规则 0 必须排在最前：后面的私网 `bypass` 会匹配目标 `127.0.0.1`，DNS 请求会被直连放行而不进 `dns.rules`。规则 0 在没有该入站时不匹配任何连接（`sing-box check` 接受不存在的入站标签）。 |
-| `tun-in`（`modules.proxy.singbox.tun=true` 时） | `dns_mode=hijack`+`auto_route`+`auto_redirect`+`strict_route` 系统级接管；`route_exclude_address` 静态列表（MetaCubeX `geoip-private` 的 28 条快照，去掉 fakeip 池 `198.18.0.0/15` 和 `64:ff9b:1::/48`，与路由规则 6/6a 共用同一份 `privateCidrs`；该列表含这两段，用 `route_exclude_address_set` 引用会让 fakeip 连接不进 sing-box，实测：池内地址的包不被接管）。fakeip 池不得出现在此列表。列表是快照，不随上游更新；条目来自 IANA 特殊用途地址登记，很少变化；`exclude_uid_range` 放行 root/unbound/dnscrypt-proxy/tor 自身进程的对外连接，避免这些进程的流量被 tun 递归接管形成回路。`mtu=1280`——低于常见的 1500，代价是包头开销占比更高、大流量吞吐略降；换来的是这条 tun 是双栈（同时配置了 IPv4/IPv6 地址），1280 是 IPv6 规定的最小链路 MTU（RFC 8200），用它能保证隧道内部不需要对 IPv6 包做二次分片，不用去猜某个出站封装（WireGuard/Reality 等）还会再叠多少层开销。 |
+| `tun-in`（`modules.proxy.singbox.tun=true` 时） | `dns_mode=hijack`+`auto_route`+`auto_redirect`+`strict_route` 系统级接管；`route_exclude_address` 静态列表（MetaCubeX `geoip-private` 的 28 条快照，去掉 fakeip 池 `198.18.0.0/15` 和 `64:ff9b:1::/48`，与路由规则 6/6a 共用同一份 `privateCidrs`；该列表含这两段，用 `route_exclude_address_set` 引用会让 fakeip 连接不进 sing-box，实测：池内地址的包不被接管）。fakeip 池不得出现在此列表。列表是快照，不随上游更新；条目来自 IANA 特殊用途地址登记，很少变化；`exclude_uid_range` 放行 unbound/dnscrypt-proxy/tor/xray 自身进程的对外连接，避免这些进程的流量被 tun 递归接管形成回路；root 只在未设 `xrayClient.warpSopsFile`（即用 WARP 客户端）时放行。`mtu=1280`——低于常见的 1500，代价是包头开销占比更高、大流量吞吐略降；换来的是这条 tun 是双栈（同时配置了 IPv4/IPv6 地址），1280 是 IPv6 规定的最小链路 MTU（RFC 8200），用它能保证隧道内部不需要对 IPv6 包做二次分片，不用去猜某个出站封装（WireGuard/Reality 等）还会再叠多少层开销。 |
 
 ## 出站与分组 (`outbounds`)
 
@@ -67,7 +67,7 @@
 | `🚫 block` | 硬拒绝。 |
 | `➡️ direct` | 通用直连，`domain_resolver=dns-zerotrust`（中立解析）。 |
 | `🇨🇳 direct-cn` | 国内优化直连，`domain_resolver=dns-alidns`；`🚦 cn` 分组的默认候选。 |
-| `🔒 zerotrust` | 本地 SOCKS5(`127.0.0.1:40000`)，`network=tcp`——本地 SOCKS5 不支持 UDP ASSOCIATE，显式禁掉避免静默丢包。 |
+| `🔒 zerotrust` | 默认是 WARP 代理模式的本地 SOCKS5(`127.0.0.1:40000`)，`network=tcp`（不支持 UDP ASSOCIATE）。设了 `modules.proxy.xrayClient.warpSopsFile`（omen15）时改指 `xray-warp`(`127.0.0.1:40001`)：Xray MASQUE（HTTP/3）接 Zero Trust，支持 UDP。`xray-warp` 独立进程、与 `xray-client` 同 uid：合并配置需要现有明文，且后一个配置的 `routing` 整体覆盖前者。身份由 usque 注册、每设备一个，`xray-warp.enc` 内是 `omen15` 的。普通用户进程经 tun 时 HTTP/3 超时（原因未查），排除出 tun 后可通。 |
 | `🧅 tor` | 本地 SOCKS5(`127.0.0.1:9050`)，`network=tcp`——Tor 协议本身不支持 UDP。 |
 | `🛰️ xhttp` | 本地 xray 桥 SOCKS5(`127.0.0.1:10808`，客户端入站 `udp=true`)。**UDP 不通**：oci 服务端的出站是 WARP 代理模式的 SOCKS(`127.0.0.1:40000`)，对 UDP ASSOCIATE 返回 `command not supported`（oci 上实测）；经它的 UDP 包（QUIC、语音、WebRTC）超时，浏览器回退到 TCP。接受此限制，不加路由规则。客户端到 Cloudflare 的 `alpn` 与此无关。 |
 
@@ -173,7 +173,7 @@
 | 项 | 说明 |
 |---|---|
 | `/var/lib/sing-box` 文件属主错位 | 现象 `open cache.db: permission denied` 循环重启；`chown -R sing-box:sing-box /var/lib/sing-box`。保留 `tailscale/` 目录可沿用旧节点身份。`sing-box` 的 uid 和 gid 固定为 960（`proxy.nix`，和 `unbound`、`dnscrypt-proxy` 的做法一致），动态分配的 id 在重启后出现过变化（989 变成 992）；首次部署固定值后要执行一次上面的 `chown`，网关的 `/var/lib/sing-box` 同理。 |
-| selector 指向 `🔒 zerotrust`（`127.0.0.1:40000`） | 该端口是 WARP 代理模式的本地代理；全局隧道模式或 WARP 关闭时无人监听，经 Clash API 切到 `➡️ direct`（选择存在 `cache.db`）。 |
+| selector 指向 `🔒 zerotrust` | 对应的本地代理（`40000` WARP 代理模式，或 `40001` `xray-warp`）未监听时，经 Clash API 切到 `➡️ direct`（选择存在 `cache.db`）。 |
 | 部署顺序 | oci 的 `--accept-routes` 要求 headscale 已批准 Pi 的路由，否则不起作用。 |
 
 ## 已知未覆盖的失效模式
@@ -214,11 +214,11 @@
 | 设置 | Tradeoff |
 |---|---|
 | `networking.networkmanager.settings.connectivity` | 写进 `NetworkManager.conf`（NM 服务的 `restartTriggers`），`switch` 后自动重载；放 `conf.d` 不会触发重载，运行中的 NM 会对探测返回假结果（日志 `start fake request`）。`response` 必须非空——空串匹配任何回应，portal 的 307 也判成 FULL。204 无正文的端点（GrapheneOS、Cloudflare）不适用，故用 Arch 的 `nm-check.txt`，代价是 Arch 能看到出口 IP。 |
-| dispatcher `PORTAL` 分支停 `sing-box` | portal 态出口不通，tun 会给 portal 域名发 fakeip。代价是认证前的流量直连、无 tun 保护。`FULL`/`NONE` 时拉起，因此手动停掉的 sing-box 会在下次 `FULL` 被重新拉起。 `PORTAL` 先停 `sing-box-killswitch.service`（存在时），否则用户会话打不开登录页；`FULL`/`NONE` 先拉起 kill switch 再拉起 sing-box。 脚本不再碰 unbound：依赖 `dns=true` 的系统 DNS 布局（`resolv.conf` 是 DHCP DNS，停 sing-box 后直达校园 DNS）；`dns=false` 时 portal 态 DNS 走 unbound→dnscrypt，上游被封会挂死。该流程未在 portal 网络实测。 |
+| dispatcher `PORTAL` 分支停 `sing-box` | portal 态出口不通，tun 会给 portal 域名发 fakeip。代价是认证前的流量直连、无 tun 保护。`FULL`/`NONE` 时拉起，因此手动停掉的 sing-box 会在下次 `FULL` 被重新拉起。 `PORTAL` 先停 `sing-box-killswitch.service`（存在时），否则用户会话打不开登录页；`FULL`/`NONE` 先拉起 kill switch 再拉起 sing-box。 脚本不再碰 unbound：`dns=true` 时停 sing-box 前把 `resolv.conf` 临时写成 DHCP DNS，恢复时 `resolvconf -u`；`dns=false` 时 portal 态 DNS 走 unbound→dnscrypt，上游被封会挂死。该流程未在 portal 网络实测。 |
 | 登录页经 `curl -4` 取探测网址的 307 `Location` 再开 | 浏览器会把 http 升级成 https，portal 拦不到；解析结果首选 IPv6 时该网络无路由。经 `systemd-run --user --machine=<user>@.host` 在用户会话里用默认浏览器打开，`xdg-open` 须用绝对路径（单元 PATH 里没有）。 |
 | `PORTAL` 停 sing-box 时 `tailscale0` 随之消失 | MagicDNS 名字不可解析（`dns-ts` 在 sing-box 内）；`networking.search` 使单标签名先试 `ts.hydroakri.cc`，该查询发给校园 DNS，多等一次 NXDOMAIN。等待时长未验证。 |
 | `LIMITED` 不处理 | 探测失败不等于 portal，误判会停掉 sing-box 和 kill switch、让流量直连，代价高于收益。 |
-| `dns.rules` 的 `dns-system` 规则含 `ping.archlinux.org` | 普通用户的查询走系统解析、不发 fakeip。NM 以 root 运行，在 `exclude_uid_range` 内，它的 DNS 不经 sing-box，探测不依赖这条规则（推断，未单独测）。 |
+| `dns.rules` 的 `dns-system` 规则含 `ping.archlinux.org` | 探测域名走系统解析、不发 fakeip。设了 `xrayClient.warpSopsFile` 时 root 不在 `exclude_uid_range`，NM 的明文 HTTP 探测不再按 uid 绕过 tun（探测实际走哪条路径未抓包），另有路由规则在丢弃公网明文 HTTP 之前让该域名走 `➡️ direct`。真实 portal 网络未测。 |
 | 验证范围 | 仅在 `desktop.nix` 的主机生效（探测与 dispatcher 都在其中，服务器不探测）。仅在一家 Meraki 点击即过的 portal 上端到端验证；需要账号、拦截 HTTPS、丢弃外部 53 的 portal 未测。portal 按客户端 MAC 记录授权，`cloned-mac-address=random` 下每次连接都是新客户端，会被分流到店家的注册流程。 |
 
 # sqm (`sqm.nix`)

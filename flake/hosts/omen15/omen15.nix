@@ -35,7 +35,6 @@
     ../../modules/features/virtualisation.nix
     ../../modules/features/gaming.nix
     ../../modules/features/agent.nix
-    ../../modules/features/networking/warp.nix
 
     # Filesystem modules
     ../../modules/filesystems/btrfs.nix
@@ -115,6 +114,7 @@
       xrayClient = {
         enable = true;
         sopsFile = ../../modules/features/secrets/xray-client.enc;
+        warpSopsFile = ../../modules/features/secrets/xray-warp.enc;
       };
     };
     powersave = {
@@ -239,8 +239,6 @@
     })
     # pkgs.winboat
   ];
-  # Proxy mode (127.0.0.1:40000, the 🔒 zerotrust outbound); the full tunnel drops the Tailscale data plane.
-  modules.warp.enable = true;
   services.sunshine = {
     enable = false;
     autoStart = true;

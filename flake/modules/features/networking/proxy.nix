@@ -121,6 +121,11 @@
         default = 961;
         description = "Fixed system uid, referenced by the tun exclusion.";
       };
+      warpSopsFile = lib.mkOption {
+        type = lib.types.nullOr lib.types.path;
+        default = null;
+        description = "sops binary-format xray JSON for a MASQUE (WARP) bridge on 127.0.0.1:40001, which then backs `🔒 zerotrust`; needs `enable`.";
+      };
     };
   };
 
@@ -130,6 +135,66 @@
       tailnetDomain = "ts.hydroakri.cc";
       headscaleUrl = "https://headscale.hydroakri.cc";
       tailscalePort = 41641; # tailscaled's default; fixed so the firewall can allow direct peer traffic
+      xrayWarp =
+        config.modules.proxy.xrayClient.enable && config.modules.proxy.xrayClient.warpSopsFile != null;
+      # Only needed while root bypasses the tun (see exclude_uid_range).
+      rootProxyEnv =
+        lib.optionalAttrs
+          (config.modules.proxy.singbox.enable && config.modules.proxy.singbox.dns && !xrayWarp)
+          {
+            all_proxy = "socks5h://127.0.0.1:1080";
+            https_proxy = "socks5h://127.0.0.1:1080";
+            no_proxy = "localhost,127.0.0.1";
+          };
+      # Both xray bridges share the uid (one tun exclusion) and the sandbox.
+      mkXrayService = description: secret: {
+        inherit description;
+        after = [ "network-online.target" ];
+        wants = [ "network-online.target" ];
+        wantedBy = [ "multi-user.target" ];
+        serviceConfig = {
+          User = "xray-client";
+          Group = "xray-client";
+          # xray ≥ 26.11 的 `run` 拒绝无扩展名的常规文件（-format 不能绕过）；凭据名自带 .json。
+          LoadCredential = "xray.json:${secret}";
+          ExecStart = "${lib.getExe pkgs.xray} run -c %d/xray.json";
+          Restart = "always";
+          RestartSec = 5;
+          StandardOutput = "null";
+          StandardError = "null";
+          NoNewPrivileges = true;
+          CapabilityBoundingSet = "";
+          AmbientCapabilities = "";
+          PrivateTmp = true;
+          PrivateDevices = true;
+          ProtectSystem = "strict";
+          ProtectHome = true;
+          ProtectKernelTunables = true;
+          ProtectKernelModules = true;
+          ProtectKernelLogs = true;
+          ProtectControlGroups = true;
+          ProtectClock = true;
+          ProtectHostname = true;
+          ProtectProc = "invisible";
+          ProcSubset = "pid";
+          LockPersonality = true;
+          RestrictRealtime = true;
+          RestrictSUIDSGID = true;
+          RestrictNamespaces = true;
+          RestrictAddressFamilies = [
+            "AF_INET"
+            "AF_INET6"
+            "AF_UNIX"
+          ];
+          SystemCallArchitectures = "native";
+          SystemCallFilter = [
+            "@system-service"
+            "~@privileged @resources @mount @debug @cpu-emulation @obsolete"
+          ];
+          MemoryDenyWriteExecute = true;
+          UMask = "0077";
+        };
+      };
     in
     with lib;
     mkIf config.modules.proxy.enable {
@@ -146,6 +211,12 @@
         format = "binary";
         mode = "0400";
         restartUnits = [ "xray-client.service" ];
+      };
+      sops.secrets.xray-warp = mkIf xrayWarp {
+        sopsFile = config.modules.proxy.xrayClient.warpSopsFile;
+        format = "binary";
+        mode = "0400";
+        restartUnits = [ "xray-warp.service" ];
       };
       modules.proxy.singbox.extraOutbounds = mkIf config.modules.proxy.xrayClient.enable [
         {
@@ -487,9 +558,12 @@
             strict_route = true;
             exclude_mptcp = true;
             exclude_uid_range = [
-              "${toString config.users.users.root.uid}:${toString config.users.users.root.uid}"
               "${toString config.users.users.dnscrypt-proxy.uid}:${toString config.users.users.dnscrypt-proxy.uid}"
             ]
+            # root stays out only for the WARP client (warp-svc); the MASQUE bridge has its own excluded uid.
+            ++ (lib.optional (
+              !xrayWarp
+            ) "${toString config.users.users.root.uid}:${toString config.users.users.root.uid}")
             ++ (lib.optional config.services.unbound.enable "${toString config.users.users.unbound.uid}:${toString config.users.users.unbound.uid}")
             ++ (lib.optional config.modules.proxy.tor.enable "${toString config.users.users.tor.uid}:${toString config.users.users.tor.uid}")
             ++ (lib.optional config.modules.proxy.xrayClient.enable "${toString config.modules.proxy.xrayClient.uid}:${toString config.modules.proxy.xrayClient.uid}");
@@ -522,13 +596,16 @@
                 strategy = "prefer_ipv4";
               };
             }
-            {
-              type = "socks";
-              tag = "🔒 zerotrust";
-              server = "127.0.0.1";
-              server_port = 40000;
-              network = "tcp"; # 本地 SOCKS5 不支持 UDP ASSOCIATE，显式禁掉避免静默丢包。
-            }
+            (
+              {
+                type = "socks";
+                tag = "🔒 zerotrust";
+                server = "127.0.0.1";
+                server_port = if xrayWarp then 40001 else 40000;
+              }
+              # WARP 代理模式的本地 SOCKS5 不支持 UDP ASSOCIATE，显式禁掉避免静默丢包。
+              // optionalAttrs (!xrayWarp) { network = "tcp"; }
+            )
             {
               type = "socks";
               tag = "🧅 tor";
@@ -691,6 +768,13 @@
                 preferred_by = [ "tailscale-in" ];
                 outbound = "tailscale-in";
               }
+            ]
+            # NM's plaintext connectivity probe now enters the tun; it must reach the portal unproxied.
+            ++ optional xrayWarp {
+              domain = [ "ping.archlinux.org" ];
+              outbound = "➡️ direct";
+            }
+            ++ [
               {
                 # Private ranges were bypassed and tailnet routed above, so only public plaintext HTTP reaches here.
                 type = "logical";
@@ -905,27 +989,17 @@
       users.users.sing-box.uid = mkIf config.modules.proxy.singbox.enable (mkDefault 960);
       users.groups.sing-box.gid = mkIf config.modules.proxy.singbox.enable (mkDefault 960);
 
-      # root (nix-daemon) is in exclude_uid_range but still resolves through dns-in -> fakeip, then dials the
-      # fake address directly and times out. socks5h hands the hostname to sing-box instead.
+      # With root in exclude_uid_range it still resolves through dns-in -> fakeip, then dials the fake
+      # address directly and times out. socks5h hands the hostname to sing-box instead.
       # Lix socket-activates per-connection `nix-daemon@` instances (Accept=yes); nix-daemon.service never runs.
-      systemd.services.nix-daemon.environment =
-        mkIf (config.modules.proxy.singbox.enable && config.modules.proxy.singbox.dns)
-          {
-            all_proxy = "socks5h://127.0.0.1:1080";
-            https_proxy = "socks5h://127.0.0.1:1080";
-            no_proxy = "localhost,127.0.0.1";
-          };
-      systemd.services."nix-daemon@".environment = config.systemd.services.nix-daemon.environment;
+      systemd.services.nix-daemon.environment = rootProxyEnv;
+      systemd.services."nix-daemon@".environment = rootProxyEnv;
       # The root flatpak units need the same proxy path
       systemd.services.flatpak-maintenance = mkIf config.services.flatpak.enable {
-        environment = {
-          inherit (config.systemd.services.nix-daemon.environment) all_proxy https_proxy no_proxy;
-        };
+        environment = rootProxyEnv;
       };
       systemd.services.flatpak-repair = mkIf config.services.flatpak.enable {
-        environment = {
-          inherit (config.systemd.services.nix-daemon.environment) all_proxy https_proxy no_proxy;
-        };
+        environment = rootProxyEnv;
       };
 
       systemd.services.sing-box = mkIf config.modules.proxy.singbox.enable {
@@ -1083,54 +1157,13 @@
         uid = config.modules.proxy.xrayClient.uid;
         group = "xray-client";
       };
-      systemd.services.xray-client = mkIf config.modules.proxy.xrayClient.enable {
-        description = "Local SOCKS5 bridge";
-        after = [ "network-online.target" ];
-        wants = [ "network-online.target" ];
-        wantedBy = [ "multi-user.target" ];
-        serviceConfig = {
-          User = "xray-client";
-          Group = "xray-client";
-          # xray ≥ 26.11 的 `run` 拒绝无扩展名的常规文件（-format 不能绕过）；凭据名自带 .json。
-          LoadCredential = "xray.json:${config.sops.secrets.xray-client.path}";
-          ExecStart = "${lib.getExe pkgs.xray} run -c %d/xray.json";
-          Restart = "always";
-          RestartSec = 5;
-          StandardOutput = "null";
-          StandardError = "null";
-          NoNewPrivileges = true;
-          CapabilityBoundingSet = "";
-          AmbientCapabilities = "";
-          PrivateTmp = true;
-          PrivateDevices = true;
-          ProtectSystem = "strict";
-          ProtectHome = true;
-          ProtectKernelTunables = true;
-          ProtectKernelModules = true;
-          ProtectKernelLogs = true;
-          ProtectControlGroups = true;
-          ProtectClock = true;
-          ProtectHostname = true;
-          ProtectProc = "invisible";
-          ProcSubset = "pid";
-          LockPersonality = true;
-          RestrictRealtime = true;
-          RestrictSUIDSGID = true;
-          RestrictNamespaces = true;
-          RestrictAddressFamilies = [
-            "AF_INET"
-            "AF_INET6"
-            "AF_UNIX"
-          ];
-          SystemCallArchitectures = "native";
-          SystemCallFilter = [
-            "@system-service"
-            "~@privileged @resources @mount @debug @cpu-emulation @obsolete"
-          ];
-          MemoryDenyWriteExecute = true;
-          UMask = "0077";
-        };
-      };
+      systemd.services.xray-client = mkIf config.modules.proxy.xrayClient.enable (
+        mkXrayService "Local SOCKS5 bridge" config.sops.secrets.xray-client.path
+      );
+      # Separate process: merging into xray-client would need its plaintext, and a later config's routing replaces it.
+      systemd.services.xray-warp = mkIf xrayWarp (
+        mkXrayService "Local SOCKS5 bridge (MASQUE)" config.sops.secrets.xray-warp.path
+      );
 
       # ProxyChains configuration
       environment.etc."proxychains.conf" = {
