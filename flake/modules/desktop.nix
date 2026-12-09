@@ -335,10 +335,9 @@
     # Flatpak
     services.flatpak.enable = lib.mkOverride 900 true;
 
-    # Daily flatpak cleanup: remove unused runtimes and repair
-    # Runs as main user; catches up on missed runs after boot (Persistent=true)
-    systemd.timers.flatpak-cleanup = lib.mkIf config.services.flatpak.enable {
-      description = "Daily Flatpak cleanup timer";
+    # Runs as root: polkit refuses system-installation changes from a sessionless user unit
+    systemd.timers.flatpak-maintenance = lib.mkIf config.services.flatpak.enable {
+      description = "Daily Flatpak update and cleanup timer";
       wantedBy = [ "timers.target" ];
       timerConfig = {
         OnCalendar = "daily";
@@ -347,16 +346,49 @@
       };
     };
 
-    systemd.services.flatpak-cleanup = lib.mkIf config.services.flatpak.enable {
-      description = "Flatpak cleanup service";
+    systemd.services.flatpak-maintenance = lib.mkIf config.services.flatpak.enable {
+      description = "Flatpak update and cleanup service";
       path = [ pkgs.flatpak ];
+      wants = [ "network-online.target" ];
+      after = [ "network-online.target" ];
       script = ''
-        flatpak uninstall --unused --noninteractive
-        flatpak repair
+        flatpak --system update --noninteractive
+        flatpak --system uninstall --unused --noninteractive
       '';
+      # Retry when a catch-up run at boot starts before the network or proxy is usable
+      startLimitIntervalSec = 3600;
+      startLimitBurst = 3;
       serviceConfig = {
         Type = "oneshot";
-        User = config.mainUser;
+        Restart = "on-failure";
+        RestartSec = "10min";
+        TimeoutStartSec = "1h"; # oneshot has no start timeout by default
+      };
+    };
+
+    # repair re-reads the whole repo, so it runs weekly
+    systemd.timers.flatpak-repair = lib.mkIf config.services.flatpak.enable {
+      description = "Weekly Flatpak repair timer";
+      wantedBy = [ "timers.target" ];
+      timerConfig = {
+        OnCalendar = "weekly";
+        Persistent = true;
+        RandomizedDelaySec = "1h";
+      };
+    };
+
+    systemd.services.flatpak-repair = lib.mkIf config.services.flatpak.enable {
+      description = "Flatpak repair service";
+      path = [ pkgs.flatpak ];
+      wants = [ "network-online.target" ];
+      after = [
+        "network-online.target"
+        "flatpak-maintenance.service"
+      ];
+      script = "flatpak --system repair";
+      serviceConfig = {
+        Type = "oneshot";
+        TimeoutStartSec = "1h";
       };
     };
 

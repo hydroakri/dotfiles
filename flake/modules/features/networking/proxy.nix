@@ -916,6 +916,17 @@
             no_proxy = "localhost,127.0.0.1";
           };
       systemd.services."nix-daemon@".environment = config.systemd.services.nix-daemon.environment;
+      # The root flatpak units need the same proxy path
+      systemd.services.flatpak-maintenance = mkIf config.services.flatpak.enable {
+        environment = {
+          inherit (config.systemd.services.nix-daemon.environment) all_proxy https_proxy no_proxy;
+        };
+      };
+      systemd.services.flatpak-repair = mkIf config.services.flatpak.enable {
+        environment = {
+          inherit (config.systemd.services.nix-daemon.environment) all_proxy https_proxy no_proxy;
+        };
+      };
 
       systemd.services.sing-box = mkIf config.modules.proxy.singbox.enable {
         after = [
