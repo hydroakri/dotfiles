@@ -1,0 +1,3 @@
+#!/bin/sh
+# Flatpak Neovide: run the host nvim instead of the bundled one
+exec flatpak-spawn --host --watch-bus "$HOME/.nix-profile/bin/nvim" "$@"

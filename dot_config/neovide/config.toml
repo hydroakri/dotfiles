@@ -1,0 +1,14 @@
+# Mirrors the fonts in dot_config/wezterm/wezterm.lua
+[font]
+normal = ["Iosevka Extended", "CommitMono", "Hiragino Sans GB", "Noto Sans CJK SC"]
+italic = [
+  { family = "Operator Mono", style = "Light Italic" },
+  { family = "FZFW ZhuZi MinchoS" },
+  { family = "Noto Serif CJK SC" },
+]
+size = 12.0
+
+[font.features]
+"Iosevka Extended" = ["calt=1", "liga=1", "ss06=1"]
+"CommitMono" = ["ss03=1", "ss04=1", "ss05=1", "cv02=1", "cv05=1", "cv06=1", "cv07=1", "cv08=1", "cv11=1"]
+"Operator Mono" = ["calt=1", "clig=1", "liga=1", "ss01=1"]
