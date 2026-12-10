@@ -1,0 +1,306 @@
+{
+  "log": {
+    "loglevel": "warning"
+  },
+  "geodata": {
+    "cron": "0 4 * * *",
+    "outbound": "direct",
+    "assets": [
+      {
+        "url": "https://cdn.jsdelivr.net/gh/hydroakri/dnscrypt-proxy-blocklist@release/blocklist.dat",
+        "file": "blocklist.dat"
+      }
+    ]
+  },
+  "fakedns": [
+    {
+      "ipPool": "198.18.0.0/15",
+      "poolSize": 32768
+    },
+    {
+      "ipPool": "2001:2::/48",
+      "poolSize": 32768
+    }
+  ],
+  "dns": {
+    "hosts": {
+      "ext:blocklist.dat:ads": "#3",
+      "dns.alidns.com": "223.6.6.6",
+      "dns11.quad9.net": "149.112.112.11",
+      "frd4wvnobp.cloudflare-gateway.com": "172.64.36.2"
+    },
+    "servers": [
+      {
+        "address": "localhost",
+        "skipFallback": true,
+        "domains": [
+          "domain:msftconnecttest.com",
+          "domain:msftncsi.com",
+          "domain:linksys.com",
+          "domain:linksyssmartwifi.com",
+          "domain:wlan",
+          "domain:intranet",
+          "domain:private",
+          "domain:domain",
+          "domain:home",
+          "domain:host",
+          "domain:corp",
+          "geosite:private"
+        ]
+      },
+      {
+        "address": "https://dns11.quad9.net/dns-query",
+        "skipFallback": true,
+        "domains": [
+          "full:adguardteam.github.io",
+          "full:adrules.top",
+          "full:amobile.music.tc.qq.com",
+          "full:anti-ad.net",
+          "full:api-jooxtt.sanook.com",
+          "full:api.joox.com",
+          "full:aqqmusic.tc.qq.com",
+          "full:dl.stream.qqmusic.qq.com",
+          "full:ff.dorado.sdo.com",
+          "full:heartbeat.belkin.com",
+          "full:isure.stream.qqmusic.qq.com",
+          "full:joox.com",
+          "full:lens.l.google.com",
+          "full:local.adguard.org",
+          "full:localhost.ptlogin2.qq.com",
+          "full:localhost.sec.qq.com",
+          "full:mesu.apple.com",
+          "full:mobileoc.music.tc.qq.com",
+          "full:music.taihe.com",
+          "full:musicapi.taihe.com",
+          "full:na.b.g-tun.com",
+          "full:proxy.golang.org",
+          "full:ps.res.netease.com",
+          "full:shark007.net",
+          "full:songsearch.kugou.com",
+          "full:static.adtidy.org",
+          "full:streamoc.music.tc.qq.com",
+          "full:swcdn.apple.com",
+          "full:swdist.apple.com",
+          "full:swdownload.apple.com",
+          "full:swquery.apple.com",
+          "full:swscan.apple.com",
+          "full:time-ios.apple.com",
+          "full:time1.cloud.tencent.com",
+          "full:trackercdn.kugou.com",
+          "full:xnotify.xboxlive.com",
+          "domain:126.net",
+          "domain:3gppnetwork.org",
+          "domain:battle.net",
+          "domain:battlenet.com.cn",
+          "domain:cdn.nintendo.net",
+          "domain:cmbchina.com",
+          "domain:cmbimg.com",
+          "domain:direct",
+          "domain:example",
+          "domain:ff14.sdo.com",
+          "domain:ffxiv.com",
+          "domain:finalfantasyxiv.com",
+          "domain:gcloudcs.com",
+          "domain:home.arpa",
+          "domain:invalid",
+          "domain:kuwo.cn",
+          "domain:lan",
+          "domain:linksys.com",
+          "domain:linksyssmartwifi.com",
+          "domain:local",
+          "domain:localdomain",
+          "domain:localhost",
+          "domain:market.xiaomi.com",
+          "domain:mcdn.bilivideo.cn",
+          "domain:media.dssott.com",
+          "domain:msftconnecttest.com",
+          "domain:msftncsi.com",
+          "domain:music.163.com",
+          "domain:music.migu.cn",
+          "domain:n0808.com",
+          "domain:nflxvideo.net",
+          "domain:ntp.org.cn",
+          "domain:oray.com",
+          "domain:orayimg.com",
+          "domain:pool.ntp.org",
+          "domain:router.asus.com",
+          "domain:sandai.net",
+          "domain:square-enix.com",
+          "domain:srv.nintendo.net",
+          "domain:steamcontent.com",
+          "domain:test",
+          "domain:time.edu.cn",
+          "domain:uu.163.com",
+          "domain:wargaming.net",
+          "domain:wggames.cn",
+          "domain:wotgame.cn",
+          "domain:wowsgame.cn",
+          "domain:xiami.com",
+          "domain:y.qq.com",
+          "keyword:ntp",
+          "keyword:stun",
+          "keyword:time",
+          "regexp:^localhost\\.[^.]+\\.weixin\\.qq\\.com$",
+          "regexp:^Mijia\\sCloud$",
+          "regexp:^xbox\\.[^.]+\\.microsoft\\.com$",
+          "regexp:^xbox\\.[^.]+\\.[^.]+\\.microsoft\\.com$",
+          "regexp:^[^.]+$",
+          "regexp:^[^.]+\\.[^.]+\\.xboxlive\\.com$"
+        ]
+      },
+      {
+        "address": "fakedns",
+        "domains": [
+          "geosite:tld-cn",
+          "geosite:geolocation-cn",
+          "geosite:cn"
+        ]
+      },
+      {
+        "address": "https://dns.alidns.com/dns-query",
+        "skipFallback": true,
+        "domains": [
+          "geosite:tld-cn",
+          "geosite:geolocation-cn",
+          "geosite:cn"
+        ]
+      },
+      {
+        "address": "https://frd4wvnobp.cloudflare-gateway.com/dns-query",
+        "expectedIPs": [
+          "geoip:cn"
+        ]
+      },
+      "fakedns",
+      "https://frd4wvnobp.cloudflare-gateway.com/dns-query",
+      "https://dns11.quad9.net/dns-query"
+    ],
+    "queryStrategy": "UseIP",
+    "serveStale": true,
+    "tag": "dns-internal"
+  },
+  "inbounds": [
+    {
+      "tag": "socks-in",
+      "listen": "127.0.0.1",
+      "port": 10808,
+      "protocol": "socks",
+      "settings": {
+        "udp": true
+      },
+      "sniffing": {
+        "enabled": true,
+        "destOverride": [
+          "fakedns",
+          "http",
+          "tls",
+          "quic"
+        ]
+      }
+    }
+  ],
+  "outbounds": [
+    {
+      "tag": "direct",
+      "protocol": "freedom",
+      "streamSettings": {
+        "sockopt": {
+          "domainStrategy": "UseIPv4v6",
+          "tcpFastOpen": true,
+          "tcpMptcp": true
+        }
+      }
+    },
+    {
+      "tag": "direct-cn",
+      "protocol": "freedom",
+      "streamSettings": {
+        "sockopt": {
+          "domainStrategy": "UseIPv4v6",
+          "tcpFastOpen": true,
+          "tcpMptcp": true
+        }
+      }
+    },
+    {
+      "tag": "dns-out",
+      "protocol": "dns",
+      "settings": {
+        "rewriteNetwork": "tcp",
+        "rewriteAddress": "149.112.112.11",
+        "rewritePort": 853,
+        "rules": [
+          {
+            "action": "hijack",
+            "qType": "1,28"
+          },
+          {
+            "action": "direct",
+            "qType": 65
+          }
+        ]
+      },
+      "streamSettings": {
+        "security": "tls",
+        "tlsSettings": {
+          "serverName": "dns11.quad9.net"
+        }
+      }
+    },
+    {
+      "tag": "block",
+      "protocol": "blackhole"
+    }
+  ],
+  "routing": {
+    "domainStrategy": "IPIfNonMatch",
+    "rules": [
+      {
+        "inboundTag": [
+          "dns-internal"
+        ],
+        "outboundTag": "direct"
+      },
+      {
+        "ip": [
+          "geoip:private"
+        ],
+        "outboundTag": "direct"
+      },
+      {
+        "port": "53",
+        "outboundTag": "dns-out"
+      },
+      {
+        "port": "80",
+        "outboundTag": "block"
+      },
+      {
+        "protocol": [
+          "http"
+        ],
+        "outboundTag": "block"
+      },
+      {
+        "domain": [
+          "ext:blocklist.dat:ads"
+        ],
+        "outboundTag": "block"
+      },
+      {
+        "ip": [
+          "geoip:cn"
+        ],
+        "outboundTag": "direct-cn"
+      },
+      {
+        "domain": [
+          "geosite:tld-cn",
+          "geosite:geolocation-cn",
+          "geosite:cn"
+        ],
+        "outboundTag": "direct-cn"
+      }
+    ]
+  }
+}
