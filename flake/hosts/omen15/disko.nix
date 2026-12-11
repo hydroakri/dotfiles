@@ -12,51 +12,59 @@ let
     "nosuid"
     "nodev"
   ];
+  subvolume = mountpoint: {
+    inherit mountpoint;
+    mountOptions = btrfsOptions ++ hardenedOptions;
+  };
 in
 {
   disko.devices = {
-    disk = {
-      main = {
-        type = "disk";
-        device = "/dev/disk/by-id/nvme-SK_hynix_PC711_HFS512GDE9X073N_CJ12N693212102O1U";
-        content = {
-          type = "gpt";
-          partitions = {
-            ESP = {
-              size = "1G";
-              priority = 1;
-              type = "EF00";
-              content = {
-                type = "filesystem";
-                format = "vfat";
-                device = "/dev/disk/by-uuid/CB20-8853";
-                mountpoint = "/boot";
-                mountOptions = [
-                  "fmask=0077"
-                  "dmask=0077"
-                ];
-              };
+    # The attr name is part of the on-disk partition labels (disk-samsung-*): do not rename.
+    disk.samsung = {
+      type = "disk";
+      device = "/dev/disk/by-id/nvme-Samsung_SSD_970_EVO_Plus_500GB_S4EVNX0T523196R";
+      content = {
+        type = "gpt";
+        partitions = {
+          ESP = {
+            size = "1G";
+            priority = 1;
+            type = "EF00";
+            content = {
+              type = "filesystem";
+              format = "vfat";
+              mountpoint = "/boot";
+              mountOptions = [
+                "fmask=0077"
+                "dmask=0077"
+              ];
             };
-            root = {
-              size = "100%";
-              priority = 2;
+          };
+          root = {
+            size = "100%";
+            priority = 2;
+            content = {
+              type = "luks";
+              name = "cryptroot";
+              enrollFido2 = true;
+              # No settings.crypttabExtraOpts: it would replace disko's fido2-device=auto.
+              settings = {
+                allowDiscards = true;
+                bypassWorkqueues = true;
+              };
+              extraFormatArgs = [
+                "--sector-size"
+                "4096"
+              ];
               content = {
                 type = "btrfs";
-                device = "/dev/disk/by-uuid/4c72b10f-9921-4cf1-9038-2ca203dcee31";
-                mountOptions = btrfsOptions;
                 subvolumes = {
-                  "nix" = {
-                    mountpoint = "/nix";
-                    mountOptions = btrfsOptions ++ hardenedOptions;
-                  };
-                  "home" = {
-                    mountpoint = "/home";
-                    mountOptions = btrfsOptions ++ hardenedOptions;
-                  };
-                  "persistent" = {
-                    mountpoint = "/persistent";
-                    mountOptions = btrfsOptions ++ hardenedOptions;
-                  };
+                  "nix" = subvolume "/nix";
+                  "home" = subvolume "/home";
+                  "persistent" = subvolume "/persistent";
+                  # snapper needs these as nested subvolumes.
+                  "home/.snapshots" = { };
+                  "persistent/.snapshots" = { };
                 };
               };
             };

@@ -176,8 +176,9 @@
       # AX201 蓝牙偶发 HCI Reset 超时 (-110) 后无法上电；禁用其 USB 自动休眠
       options btusb enable_autosuspend=n
     '';
+    # The firmware entry is created by hand; install to the removable path only.
     loader.efi = {
-      canTouchEfiVariables = true;
+      canTouchEfiVariables = false;
       efiSysMountPoint = "/boot";
     };
     loader.limine = {
@@ -187,18 +188,16 @@
       maxGenerations = 5;
       secureBoot.enable = true;
       secureBoot.sbctl = pkgs.sbctl;
+      efiInstallAsRemovable = true;
       extraConfig = ''
         timeout: no
       '';
-      extraEntries = ''
-        /Windows
-            protocol: efi
-            path: boot():/EFI/Microsoft/Boot/bootmgfw.efi
-        /macOS (OpenCore)
-            protocol: efi
-            path: guid(a2410551-d3da-468a-a70d-2f9406029105):/EFI/BOOT/BOOTx64.efi
-      '';
     };
+  };
+  # The LUKS unlock is the boot-time authentication; do not enable this without it.
+  services.displayManager.autoLogin = {
+    enable = true;
+    user = config.mainUser;
   };
   environment.etc."nixos/nbfc.json".text = builtins.toJSON {
     SelectedConfigId = "HP OMEN Laptop 15-en0xxx";
