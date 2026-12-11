@@ -80,10 +80,6 @@ in
       "net.netfilter.nf_conntrack_max" = lib.mkOverride 950 1048576;
       "net.netfilter.nf_conntrack_tcp_timeout_established" = lib.mkOverride 950 120;
 
-      # optimize ipv6
-      "net.ipv6.conf.all.accept_ra" = lib.mkOverride 950 2;
-      "net.ipv6.conf.default.accept_ra" = lib.mkOverride 950 2;
-
       # VM (common)
       "vm.swappiness" = lib.mkDefault 180;
       "vm.dirty_bytes" = lib.mkDefault 268435456; # 256MB (≈RAM/64, for ~16GB)

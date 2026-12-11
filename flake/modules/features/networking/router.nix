@@ -109,6 +109,10 @@
         "net.ipv4.ip_forward" = lib.mkOverride 950 1;
         "net.ipv6.conf.all.forwarding" = lib.mkOverride 950 1;
         "net.ipv6.conf.default.forwarding" = lib.mkOverride 950 1;
+      }
+      // lib.optionalAttrs (lanPrimaryInterface != null) {
+        # Accepting its own RAs would pin the advertised lifetime to a countdown.
+        "net.ipv6.conf.${lanPrimaryInterface}.accept_ra" = lib.mkOverride 950 0;
       };
 
       networking.vlans = lib.mkIf (config.modules.router.wan.vlanId != null) {
@@ -160,6 +164,8 @@
           bind-dynamic = lib.mkDefault true;
           dhcp-authoritative = lib.mkDefault true;
           enable-ra = lib.mkDefault true;
+          # RA lifetimes follow the delegated lease, which can be shorter than the default RA interval.
+          ra-param = lib.mkDefault "${lanPrimaryInterface},60,1800";
           dhcp-range = [
             config.modules.router.dhcp.range
             "::,constructor:${lanPrimaryInterface},ra-stateless"
