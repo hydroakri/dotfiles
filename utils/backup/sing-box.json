@@ -237,16 +237,7 @@
         "action": "hijack-dns"
       },
       {
-        "type": "logical",
-        "mode": "or",
-        "rules": [
-          {
-            "port": 80
-          },
-          {
-            "protocol": "http"
-          }
-        ],
+        "protocol": "http",
         "action": "reject",
         "method": "drop"
       },
