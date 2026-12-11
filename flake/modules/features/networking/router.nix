@@ -160,6 +160,8 @@
           bind-dynamic = lib.mkDefault true;
           dhcp-authoritative = lib.mkDefault true;
           enable-ra = lib.mkDefault true;
+          # RA lifetimes follow the delegated lease, which can be shorter than the default RA interval.
+          ra-param = lib.mkDefault "${lanPrimaryInterface},60,1800";
           dhcp-range = [
             config.modules.router.dhcp.range
             "::,constructor:${lanPrimaryInterface},ra-stateless"
