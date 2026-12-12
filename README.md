@@ -302,8 +302,8 @@ Two profile modules are mutually exclusive — pick exactly one per host, no
 | [`filesystem-btrfs`](flake/modules/filesystems/btrfs.nix)                   | `services.btrfs.autoScrub`, a monthly balance timer, hourly Snapper snapshots on `/` and `/home`.                                                                                             | always-on                                                                                                        | Doesn't set subvolume layout/mount options — see `flake/hosts/omen15/disko.nix`, its only current consumer.                                                                                                                                                                                                                                          |
 
 Modules not in this table exist but are intentionally not exported:
-`flake/modules/features/agent.nix` (Hermes Agent / llama.cpp — has a hardcoded
-personal Telegram user ID and is only ever imported directly by `omen15`) and
+`flake/modules/features/agent.nix` (llama.cpp — only ever imported directly by
+`omen15`) and
 `flake/modules/features/secrets/secrets.nix` (binds sops to my hosts' SSH
 host keys).
 

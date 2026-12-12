@@ -26,10 +26,6 @@
       url = "github:Infinidoge/nix-minecraft";
       inputs.nixpkgs.follows = "nixpkgs";
     };
-    hermes-agent = {
-      url = "github:nousresearch/hermes-agent";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
     nix-cachyos-kernel = {
       url = "github:xddxdd/nix-cachyos-kernel/release";
       # Do not override its nixpkgs input, otherwise there can be mismatch between patches and kernel version
@@ -57,14 +53,6 @@
     };
     strata = {
       url = "github:lgse/strata";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
-    claude-desktop = {
-      url = "github:k3d3/claude-desktop-linux-flake";
-      flake = false;
-    };
-    wowtype = {
-      url = "github:Gloridust/WowType/v0.3.10";
       inputs.nixpkgs.follows = "nixpkgs";
     };
     trivalent-nix = {

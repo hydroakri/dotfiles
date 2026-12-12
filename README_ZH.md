@@ -285,9 +285,7 @@ utils/                    脚本(chezmoi 不部署,目前只有 backup/ 一个�
 | [`hardware-nvidia`](flake/modules/hardware/nvidia.nix)               | NVIDIA 驱动(通过 `variant` 选 open/proprietary/nouveau),给 AMD+NVIDIA 混合显卡笔记本用的 PRIME offload。                                                                       | 按需:`modules.nvidia.enable`/`variant`                                                                 | 总线 ID 默认是我笔记本的(`PCI:7@0:0:0` / `PCI:1@0:0:0`)——按你自己的硬件改。                                                                                                                                                                                                 |
 | [`filesystem-btrfs`](flake/modules/filesystems/btrfs.nix)            | `services.btrfs.autoScrub`、每月 balance 定时器、`/` 和 `/home` 每小时 Snapper 快照。                                                                                          | 常开                                                                                                   | 不设置子卷布局/挂载选项——参见 `flake/hosts/omen15/disko.nix`,目前唯一的使用者。                                                                                                                                                                                             |
 
-下面这些模块存在但故意没有导出:`flake/modules/features/agent.nix`(Hermes
-Agent / llama.cpp——里面硬编码了一个私人 Telegram 用户 ID,只有 `omen15` 直接
-导入它)和 `flake/modules/features/secrets/secrets.nix`(把 sops 绑定到我各主机
+下面这些模块存在但故意没有导出:`flake/modules/features/agent.nix`(llama.cpp——只有 `omen15` 直接导入它)和 `flake/modules/features/secrets/secrets.nix`(把 sops 绑定到我各主机
 的 SSH host key 上)。
 
 ### 关键选项

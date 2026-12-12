@@ -11,8 +11,6 @@
   nixpkgs.hostPlatform = "x86_64-linux";
   nixpkgs.overlays = [
     inputs.nix-cachyos-kernel.overlays.pinned
-    # Host-pkgs build; inputs.wowtype.packages would instantiate a second nixpkgs.
-    inputs.wowtype.overlays.default
   ];
   imports = [
     # Hardware configuration
@@ -49,7 +47,6 @@
     inputs.owly.nixosModules.default
   ];
   services.owly.enable = true;
-  i18n.inputMethod.fcitx5.addons = [ pkgs.wowtype ];
   mainUser = "hydroakri";
   sops.secrets = {
     email = { };
@@ -192,6 +189,15 @@
       extraConfig = ''
         timeout: no
       '';
+      # Placeholders: the paths and GUID belong to the previous disk and need updating.
+      extraEntries = ''
+        /Windows
+            protocol: efi
+            path: boot():/EFI/Microsoft/Boot/bootmgfw.efi
+        /macOS (OpenCore)
+            protocol: efi
+            path: guid(a2410551-d3da-468a-a70d-2f9406029105):/EFI/BOOT/BOOTx64.efi
+      '';
     };
   };
   # The LUKS unlock is the boot-time authentication; do not enable this without it.
@@ -227,15 +233,14 @@
       SystemCallArchitectures = "native";
     };
   };
+  xdg.mime.defaultApplications = {
+    "inode/directory" = "io.github.lgse.Strata.desktop";
+    "x-scheme-handler/trash" = "io.github.lgse.Strata.desktop";
+  };
   environment.systemPackages = [
     pkgs.nbfc-linux
     # strata needs rustc >= 1.96. Not inputs.strata.packages (second nixpkgs).
     (pkgs.callPackage "${inputs.strata}/package.nix" { })
-    # Source-only input (flake = false): upstream's own flake would instantiate a second nixpkgs; its nodePackages.asar no longer exists.
-    (pkgs.callPackage "${inputs.claude-desktop}/pkgs/claude-desktop.nix" {
-      nodePackages.asar = pkgs.asar;
-      patchy-cnb = pkgs.callPackage "${inputs.claude-desktop}/pkgs/patchy-cnb.nix" { };
-    })
     # pkgs.winboat
   ];
   services.sunshine = {

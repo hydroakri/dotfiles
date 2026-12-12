@@ -465,16 +465,6 @@
       };
     };
 
-    programs.thunar = {
-      enable = lib.mkOverride 900 true;
-      plugins = [
-        pkgs.thunar-archive-plugin
-        pkgs.thunar-volman
-        # file manager
-        pkgs.xarchiver
-        pkgs.file-roller
-      ];
-    };
     services.gvfs.enable = lib.mkOverride 900 true;
     services.tumbler.enable = lib.mkOverride 900 true;
 
@@ -502,6 +492,8 @@
       # GUI Applications
       pkgs.wezterm
       pkgs.junction
+      pkgs.xarchiver
+      pkgs.file-roller
 
       # clipboard
       pkgs.wl-clipboard
