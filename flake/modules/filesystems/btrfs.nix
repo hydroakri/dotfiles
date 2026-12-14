@@ -70,6 +70,11 @@ in
         IOSchedulingClass = "idle";
       };
     });
+    # 防止仍有空闲空间时出现 ENOSPC（bazzite；上游标注为等内核默认回收后移除）
+    tmpfiles.rules = [
+      "w /sys/fs/btrfs/*/allocation/data/dynamic_reclaim - - - - 1"
+      "w /sys/fs/btrfs/*/allocation/data/periodic_reclaim - - - - 1"
+    ];
     timers.btrfs-balance = {
       description = "Run smart btrfs balance monthly";
       wantedBy = [ "timers.target" ];

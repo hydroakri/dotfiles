@@ -12,6 +12,20 @@
 
   config = {
     boot.kernelParams = [ "preempt=voluntary" ];
+    # 服务器无摄像头/Thunderbolt 硬件；桌面（omen15）保留这些驱动，故不放共享黑名单（secureblue server）
+    boot.blacklistedKernelModules = [
+      "ipu-bridge"
+      "ipu3-cio2"
+      "ipu3-imgu"
+      "intel_ipu6"
+      "intel_ipu6_isys"
+      "intel_ipu7"
+      "intel_ipu7_isys"
+      "uvcvideo"
+      "thunderbolt"
+      "thunderbolt_net"
+      "thunderbolt_stream"
+    ];
     networking.tempAddresses = lib.mkOverride 900 "disabled";
     boot.kernel.sysctl = {
       # networking.tempAddresses only drives *.default.use_tempaddr; .all isn't

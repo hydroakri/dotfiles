@@ -102,18 +102,26 @@ in
       # CachyOS 默认值
       "fs.file-max" = lib.mkDefault 2097152;
     };
-    # kyber-iosched：确保下面 udev 规则给 NVMe 赋值 kyber 调度器时模块已加载，
-    # 否则可能静默失败退回默认调度器
-    boot.kernelModules = [ "kyber-iosched" ];
     services.udev.extraRules = ''
-      # NVMe SSD: kyber 提供延迟隔离
-      ACTION=="add|change", KERNEL=="nvme[0-9]*", ENV{DEVTYPE}=="disk", ATTR{queue/scheduler}="kyber"
+      # NVMe SSD: 自带多队列，不需要软件调度器（CachyOS）
+      ACTION=="add|change", KERNEL=="nvme[0-9]*", ENV{DEVTYPE}=="disk", ATTR{queue/scheduler}="none"
 
       # SATA SSD / eMMC: 设置为 mq-deadline
       ACTION=="add|change", KERNEL=="sd[a-z]*|mmcblk[0-9]*", ATTR{queue/rotational}=="0", ATTR{queue/scheduler}="mq-deadline"
 
       # 旋转硬盘 HDD: 设置为 bfq
       ACTION=="add|change", KERNEL=="sd[a-z]*", ATTR{queue/rotational}=="1", ATTR{queue/scheduler}="bfq"
+
+      # 慢盘（可移动盘/HDD/SD/eMMC/USB）脏页上限，防止 sync/umount/休眠卡死（CachyOS）；
+      # strict_limit 使上限在全局脏页阈值之前生效，USB 规则须放最后（USB 盘常同时命中前几条）
+      ACTION=="add|change", SUBSYSTEM=="block", ENV{DEVTYPE}=="disk", ATTR{removable}=="1", \
+          ATTR{bdi/strict_limit}="1", ATTR{bdi/max_bytes}="268435456"
+      ACTION=="add|change", SUBSYSTEM=="block", ENV{DEVTYPE}=="disk", KERNEL=="sd[a-z]*", \
+          ATTR{queue/rotational}=="1", ATTR{bdi/strict_limit}="1", ATTR{bdi/max_bytes}="268435456"
+      ACTION=="add|change", SUBSYSTEM=="block", ENV{DEVTYPE}=="disk", KERNEL=="mmcblk[0-9]*", \
+          ATTR{bdi/strict_limit}="1", ATTR{bdi/max_bytes}="268435456"
+      ACTION=="add|change", SUBSYSTEM=="block", ENV{DEVTYPE}=="disk", ENV{ID_BUS}=="usb", \
+          ATTR{bdi/strict_limit}="1", ATTR{bdi/max_bytes}="16777216"
 
       # Prevent bumb noise
       DEVPATH=="/devices/virtual/misc/cpu_dma_latency", OWNER="root", GROUP="audio", MODE="0660"

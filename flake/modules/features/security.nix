@@ -65,7 +65,12 @@
       "efi_pstore.pstore_disable=1"
     ];
     # jitterentropy_rng：基于 CPU 执行时间抖动的额外熵源模块
-    boot.kernelModules = [ "jitterentropy_rng" ];
+    # af_alg 是模块，/proc/sys/crypto/af_alg_restrict 仅在它加载后才存在；开机预加载，
+    # 否则 systemd-sysctl 会静默跳过下面的 =2（该 sysctl 自 v7.3 起存在）
+    boot.kernelModules = [
+      "jitterentropy_rng"
+    ]
+    ++ lib.optional (lib.versionAtLeast config.boot.kernelPackages.kernel.version "7.3") "af_alg";
     # 关闭连接跟踪辅助模块，防某些 NAT/协议辅助相关攻击；proxy/router 模块已经
     # 在用 nftables/conntrack
     boot.extraModprobeConfig = ''
@@ -197,6 +202,12 @@
         }
       )
 
+      # 完全禁用 AF_ALG（内核默认 1 为白名单）。该 sysctl 自 mainline v7.3 起存在，6.18 无此项；
+      # desktop.nix 覆盖为 1：bluez 在 =1 白名单内，=2 会让它失败
+      (lib.mkIf (lib.versionAtLeast config.boot.kernelPackages.kernel.version "7.3") {
+        "crypto.af_alg_restrict" = lib.mkOverride 950 2;
+      })
+
       # ── 服务器严格模式（无桌面/游戏场景）────────────────────────────────
       # mkOverride 900：比上方基线（950）强，收严非桌面主机；仍弱于 plain 用户赋值。
       (lib.mkIf (!config.services.displayManager.enable) {
@@ -271,6 +282,11 @@
       RestartSec = "100ms";
       RestartSteps = 5;
       RestartMaxDelaySec = "10s";
+    };
+    # 限制单个来源对 polkit 认证 helper 的并发连接（secureblue）
+    systemd.sockets.polkit-agent-helper = lib.mkIf config.security.polkit.enable {
+      overrideStrategy = "asDropin";
+      socketConfig.MaxConnectionsPerSource = 16;
     };
     # 每次启动清理 /tmp 和 /var/tmp，防止上次会话残留的敏感数据（srvos）
     boot.tmp.cleanOnBoot = lib.mkDefault true;
@@ -473,8 +489,6 @@
           "sntrup761x25519-sha512"
           "sntrup761x25519-sha512@openssh.com"
           "mlkem768x25519-sha256"
-          "curve25519-sha256"
-          "curve25519-sha256@libssh.org"
         ];
         # Mirrors the client-side narrowing below (programs.ssh.extraConfig).
         Macs = lib.mkDefault [
@@ -515,7 +529,7 @@
           IdentitiesOnly no # let ssh-agent auto find keys
           # To use specific keys, try `ssh -o IdentitiesOnly=yes -i ~/.ssh/id_ed25519 user@host`
 
-          # Mirrors the server-side narrowing above.
+          # 客户端保留 curve25519 / aes256-ctr 回退：对端不一定支持 mlkem/sntrup（OpenSSH < 9.0）
           VisualHostKey yes
           Ciphers chacha20-poly1305@openssh.com,aes256-gcm@openssh.com,aes256-ctr
           MACs umac-128-etm@openssh.com,hmac-sha2-512-etm@openssh.com,hmac-sha2-256-etm@openssh.com
@@ -829,6 +843,8 @@
       "intelfb"
       "interact"
       "ionic_rdma"
+      "ip6_vti"
+      "ip_vti"
       "ipcomp"
       "ipcomp6"
       "ipx"
@@ -927,6 +943,7 @@
       "netconsole"
       "netrom"
       "netup-unidvb"
+      "nfc"
       "nft_xfrm"
       "ngene"
       "ni_usb_gpib"

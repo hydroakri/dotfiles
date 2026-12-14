@@ -17,6 +17,8 @@
     boot = {
       kernel.sysctl = {
         "kernel.printk" = "3 3 3 3";
+        # bluez 使用 AF_ALG，=2 会让蓝牙服务失败；覆盖 security.nix 的基线值（仅 v7.3+ 有此项）
+        "crypto.af_alg_restrict" = lib.mkOverride 900 1;
       };
       consoleLogLevel = lib.mkDefault 3;
       plymouth.enable = true;

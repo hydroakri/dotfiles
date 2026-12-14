@@ -94,16 +94,6 @@
       nextAlarm = "sensor.sleep_as_android_next_alarm";
       sleepEvent = "event.sleep_as_android_user_notification";
     };
-    # HA's zeroconf binds 0.0.0.0:5353; while dnscrypt-proxy holds it the analytics component fails and onboarding cannot finish.
-    services.dnscrypt-proxy.settings.listen_addresses = [ "127.0.0.1:5300" ];
-    services.unbound.settings.forward-zone = [
-      {
-        name = ".";
-        forward-addr = [ "127.0.0.1@5300" ];
-        forward-first = false;
-      }
-    ];
-
     # Subnet router: remote tailnet nodes reach the LAN (HA, LIFX). Routes need approval in headscale.
     sops.secrets.headscale-authkey.sopsFile = ../../modules/features/secrets/proxy-secrets.yaml;
     services.tailscale = {

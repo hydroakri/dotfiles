@@ -304,6 +304,55 @@ OpenBSD、Tails(共 9 个)。过程/工具类记录(修的 bug、查过但没结
 | `tirdad`（隨機化 TCP ISN）                                                       | Whonix/Tor 專案專屬的核心模組，nixpkgs 沒有對應套件，這裡也沒有對應的威脅模型                                                                                                                                               |
 | `encrypted-dns.html` 本身的結論                                                  | 不是設定缺口——這篇文章的重點是：不管 DNS 層的隱私工具做得多精緻，SNI/OCSP/來源 IP 還是會洩漏網站身份，建議改用 VPN/Tor 而不是繼續在 DNS 層打磨。沒有東西可以從裡面移植；上面提到它純粹是因為它直接促成了去查 ECH 支援這件事 |
 
+### 2026-12-14（季度刷新：9 个来源里 8 个有变动；每一项按四台主机分别判断，不按当前使用的主机判断）
+
+决定
+
+| 项目 | 决定 / 依据 |
+| --- | --- |
+| `refresh.sh` 在全局配置 `url.ssh://git@github.com/.insteadOf https://github.com/` 下失败 | 运行时加 `GIT_CONFIG_GLOBAL=/dev/null GIT_TERMINAL_PROMPT=0` |
+| `diff_sysctl.py`/`diff_misc.py` 只扫描 `flake/modules/features` | `server.nix`/`core.nix` 里设的值一直没被比对；临时放宽范围的副本没发现新的缺口 |
+| 已应用，全部主机：`nfc`、`ip_vti`、`ip6_vti` 黑名单；`polkit-agent-helper.socket` 的 `MaxConnectionsPerSource=16` | 来自 secureblue；没有逐台核对已加载的模块，连接数上限也没有实测影响 |
+| 已应用，全部主机：慢盘脏页上限（cachyos `61-writeback-limits.rules`）：`performance.nix` 里四条 udev 规则，`strict_limit=1`，可移动盘/机械盘 `sd*`/`mmcblk*` 为 256MiB，USB 为 16MiB | 接受的前提是 USB/SD 不是系统盘。**rpi4-switch 不满足**：它的根盘是 SD 卡（`mmcblk0p2`，命中 256MiB 规则）；oci 的根盘 `sda` 被标为机械盘（命中 256MiB 规则）。全局 `vm.dirty_bytes` 本来就是 256MiB（`performance.nix:85`），所以这两台只是多了 `strict_limit`；真正收紧的只有 USB 的 16MiB，且不落在任何根盘上。`udevadm verify` 通过，在 omen15 的 NVMe 上做的演练没有命中任何上限规则。从未在真实的可移动盘/USB 盘上跑过（没有接入）。rpi4-side-gateway 这台机器不存在 |
+| 已应用，仅服务器（`server.nix`）：`uvcvideo`、`ipu*`、`thunderbolt*` 黑名单 | oci 和 rpi4-switch 上 `lsmod`：这三类模块都没有加载。omen15 保留它们 |
+| 已应用，仅 omen15：btrfs `dynamic_reclaim`/`periodic_reclaim` tmpfiles；NVMe 调度器 `kyber` → `none` | 实测：两个回收文件读到 `1`；`nvme0n1`/`nvme1n1` 的调度器是 `[none]`。吞吐和后台 I/O 没有测量。上游把回收标注为临时规避 |
+| 已应用：sshd `KexAlgorithms` 只用后量子（服务端） | 只提供后量子算法（`mlkem768x25519-sha256`、`sntrup761x25519-sha512`）的客户端握手，被 oci（OpenSSH 10.6）、rpi4-switch、192.168.10.1、github.com 接受。100.64.0.1 就是 oci（主机密钥相同），100.64.0.5 是 rpi4-switch。尚未部署 |
+| 已应用：内核 ≥ 7.3 时 `crypto.af_alg_restrict=2` 作为基线（`security.nix`）；`desktop.nix` 覆盖为 1 | 内核文档：默认 1 是白名单，"为 iwd 和 bluez 设计"，2 是完全禁用 AF_ALG。该 sysctl 在 mainline v6.18–v7.2 里不存在，所以 rpi4（6.18）跳过。它只在 `af_alg` 模块加载期间存在，所以用 `boot.kernelModules` 预加载。oci：运行 7 天 10 小时后没有加载 `af_alg`/`algif_*`，也没有 ALG socket。omen15 保持 1，因为 bluez 需要 AF_ALG（第一次设 `=2` 且不预加载，`bluetooth.service` 失败）；switch 并重启后 omen15 读到 `1`，蓝牙 active，没有失败单元。oci 尚未部署，所以那里的 `=2` 没有确认 |
+| 已应用，全部主机：`dnscrypt-proxy` 监听 `127.0.0.1:5300`（原为 `5353`），unbound 转发到 `127.0.0.1@5300`；删除 rpi4-switch 上的覆盖 | 5353 是 mDNS 端口：`kdeconnectd`（omen15）和 Home Assistant zeroconf（rpi4-switch）都绑定 `0.0.0.0:5353`。一次 `switch` 重启 `dnscrypt-proxy` 时 `kdeconnectd` 占着 5353，结果触发 `start-limit-hit`。omen15 在 switch 并重启后：`dnscrypt-proxy` 在 `127.0.0.1:5300`，`kdeconnectd` 在 `0.0.0.0:5353` 和 `*:5353`，没有 MDNS 报错，DNS 能解析。unbound 的转发地址没有直接读取（经整条链路解析是通的）。oci 和 rpi4 尚未部署，它们上的 5300 没有探测。`configuration.md` 手动配置 unbound 的示例里仍是 `port:5353`，与此无关 |
+| 未应用：客户端 `ssh` 只用后量子 | oci、rpi4-switch、github.com 接受。学校服务器 10.104.144.189 不可达；20.78.51.204 无论只提供后量子还是默认算法都在 banner 交换阶段超时，所以对它没有结论。放到 `Host *` 会让 OpenSSH 9.0 以下的对端连不上；可以改为按主机写 `Host` 块 |
+| 未应用：grapheneos 的 ML-DSA 主机密钥 | sops 的 age 密钥由 ed25519 主机密钥派生 |
+| 已否决：服务器上 `vm.memfd_noexec=2` | dbus-broker 用 `MFD_EXEC` 创建 `dbus-broker-log`（`src/util/log.c`），`=2` 会以 EACCES 拒绝；它的回退只处理 EINVAL，所以开机时 D-Bus 会起不来。oci 上 `=2` 跑了几分钟（只做了 daemon-reexec）没有报错，因为已在运行的进程不会重新创建。oci 上持有 memfd 的只有 dbus-broker、systemd 和 Minecraft 的 JVM。结论来自读源码，没有在 oci 上运行；oci 上的 dbus-broker 版本没有核对。ZGC 的 `java_heap` memfd（oci 的 Minecraft）没有检查 |
+| 未应用：`/tmp`、`/dev/shm` 加 `noexec` | omen15 上临时 `remount,noexec` 几分钟：两处都拒绝执行脚本；在构建目录里执行脚本的 Nix 构建通过；journal 和 coredump 没有报错。游戏（Proton）、Flatpak、浏览器没有试，所以对桌面的影响未知。服务器没有测。已用 `remount,exec` 恢复，恢复的原因没有记录。是默认收尾，不是因为失败。`/tmp` 是 `boot.tmp.useTmpfs` 的 tmpfs；`desktop.nix` 里 nixpak 的 `/tmp` 是另一个沙箱 tmpfs。只给桌面设置的话应写在 `desktop.nix` |
+| 保留：`max_ptes_none=409`（cachyos 删除了 `thp-shrinker.conf`，PR #328） | 上游：mTHP 折叠会忽略 0/511 以外的值；omen15 的所有 mTHP 尺寸都是 `never`，所以 PMD 的值生效 |
+| 保留：固定的 `dirty_bytes`（cachyos 改成了 `dirty_ratio=10`/`dirty_background_ratio=3`） | 2026-08-11 已决定；与 bazzite/pop 相同 |
+| 没有对应项：`mt7921e disable_aspm`、`kernel.pax.softmode`（需要 OpenPaX）、pwquality `minlen=8` | 没有主机有这块芯片或内核补丁；pwquality 在 2026-08-12 已拒绝 |
+| secureblue 去掉了 `LD_PRELOAD` 的 hardened_malloc 单元 | 提交 `ec494a9` 已回到 `/etc/ld.so.preload`，`environment.memoryAllocator` 本来就在用它 |
+
+已应用项对性能的影响（依据内核行为，未跑基准测试）
+
+| 项目 | 主机 | 影响 |
+| --- | --- | --- |
+| USB 脏页上限 16MiB + `strict_limit` | 任何接 USB 盘的主机 | 唯一会看到的变慢：写入速度贴着设备速度走，`sync`/`umount` 很快返回，快速 USB SSD 的峰值吞吐可能下降 |
+| 机械盘/SD/可移动盘 256MiB 上限 + `strict_limit` | oci、rpi4-switch | 接近零：与全局 `dirty_bytes` 相同 |
+| NVMe `kyber` → `none` | omen15 | CPU 开销略低、吞吐略高；失去 kyber 的延迟隔离 |
+| btrfs `dynamic_reclaim`/`periodic_reclaim` | omen15 | 后台 I/O 略多；避免还有空闲空间时报 ENOSPC |
+| sshd 后量子 KEX | oci、rpi4 | 握手开销可忽略 |
+| `af_alg` 预加载与限制 | 全部 | 可忽略；oci 上的 `=2` 只影响使用内核加密 API 的程序 |
+| 服务器模块黑名单、polkit 限制、dnscrypt 端口 | 各自对应 | 无 |
+
+未完成项
+
+| 项目 | 状态 |
+| --- | --- |
+| oci、rpi4-switch 上的 sshd 后量子 KEX | 未部署。oci 和 rpi4 是 aarch64，必须先由 CI 构建。保留一个已登录的会话；先部署 oci |
+| oci 上 `af_alg_restrict=2`、dnscrypt 端口 5300、oci/rpi4 上的上限和黑名单 | 只做了求值，oci 和 rpi4 都没有部署。oci 重启后确认 `/proc/sys/crypto/af_alg_restrict` 读到 `2` |
+| 真实可移动盘/USB 盘上的慢盘上限 | 没有观察到；USB 盘上预期 `max_bytes` 为 16777216，`strict_limit` 为 1 |
+| 客户端 `ssh` 后量子 对 10.104.144.189 和 20.78.51.204 | 在这里无法测试 |
+| `rpi4-side-gateway` | 机器不存在；它的主机配置仍在 flake 里，CI 还在构建它 |
+| `/tmp`、`/dev/shm` 的 `noexec` | 游戏、Flatpak、浏览器和服务器没有测 |
+
+已部署：只有 omen15（`switch` 两次，然后重启）。oci 和 rpi4-*：只做了求值。
+
 ## 季度复查流程（方案 A：手动）
 
 每季度最后一个周末执行一次（建议在日历上设提醒）：
