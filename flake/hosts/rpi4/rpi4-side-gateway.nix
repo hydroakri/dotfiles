@@ -34,11 +34,9 @@
     modules.core = {
       extraSubstituters = [
         "https://cache.hydroakri.cc/cachix"
-        "https://cache.lantian.pub/lantian"
       ];
       extraTrustedPublicKeys = [
         "cachix:RTT3Lx/HwP7OQwsaF6HpidQZvmpbu6xxa/Bc9CCp8zI="
-        "lantian:WVGO7vsRMSEN+h7Lp7kv6SAmrkEXgUGbbXm7jMDjBuQ="
       ];
     };
     modules.security.authorizedKeys = [
