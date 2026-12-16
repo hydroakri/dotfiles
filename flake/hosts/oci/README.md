@@ -225,3 +225,29 @@ https://rss.hydroakri.cc/gh/net4people-bbs.xml
 - 0.16 啟動時從 GitHub 下載 WebUI(`Application.resourceUrl` 可改成本地檔,nixpkgs 有 `stalwart_0_16.webui`,但目前不在公共 cache,沒接上)。
 - 真實外發(經 OCI relay)、入站收信、證書續期後是否自動重讀,演練環境禁了外網,沒測過。
 - `MemoryDenyWriteExecute` 等沿用 0.15 module 的加固,0.16 下沒有單獨驗證。
+
+## 13. 加密 DNS(`oci.nix` 的 `services.unbound`)
+
+| 項目 | 設定 |
+|---|---|
+| 協議 | DoT tcp/853、DoQ udp/853、DoH tcp/8443(`/dns-query`,HTTP/2) |
+| 暴露範圍 | 公網開放;`access-control` 允許所有來源,明文 53 不在防火牆放行清單 |
+| 濫用防護 | `ip-ratelimit = 200`(按來源 IP,先於快取,超限丟棄)、`incoming-num-tcp = 200` |
+| 憑證 | 複用 `*.hydroakri.cc`(`/var/lib/acme/hydroakri.cc/`),`unbound` 加入 `acme` 組,續期後 reload |
+| 攔截 | 兩個 RPZ 區按來源分流:本機(`127.0.0.0/8`、`::1`)用 `blocklist-mini`,其餘客戶端用 `blocklist`(big,約 94 萬條);`access-control-tag` + RPZ `tags` 實現。`for-downstream` 與是否攔截下游無關,保持 `false` |
+| 套件 | `pkgs.unbound.override { withDoH; withDoQ; }`;`core.nix` 的 libressl 不滿足 DoQ 的 openssl>=3.5 |
+| 上游 | 沿用 `core.nix`:轉發到本機 dnscrypt-proxy(127.0.0.1:5300) |
+| 快取 | `msg-cache-size 256m`、`rrset-cache-size 512m`(官方比例 rrset≈2×msg);`prefetch`、`serve-expired`(`ttl 86400`、`client-timeout 0`) |
+| ECS | 不啟用 |
+
+取捨:
+- DoT/DoQ 沒有認證手段,公網開放等於任何人可用;`ip-ratelimit` 在 unbound 文件裡標為 experimental,只限速不認證。
+- unbound 沒有 dnsdist 那種按規則細分的限速。
+- 不啟用 ECS:全局啟用要對所有權威服務器發客戶端 /24 且改為明文遞歸;可轉發的 ECS 上游實測只有 Google(Quad9 `9.9.9.11` 響應不回帶 ECS,unbound 判為不支持;1.1.1.1 不發 ECS);單個 unbound 無法按客戶端選轉發;ECS 與 prefetch/serve-expired 不交互。實測 ECS 只改變部分 CDN 的答案(Microsoft、Bing、Amazon、Tesla 變,Apple、Cloudflare 不變),沒有延遲數據。
+- 沒有 HTTP/3 DoH:unbound DoH 為 HTTP/2,nixpkgs 的 dnsdist 無 DoH3,nginx 前置會讓 unbound 看不到客戶端 IP。
+- big 列表使 unbound 常駐記憶體約 +400 MiB(本機實測:mini 173 MiB,mini+big 單載 big 578 MiB;兩區同載會更高,未實測)。
+
+首次部署要做:
+1. OCI 安全列表(Security List)放行 tcp/853、udp/853、tcp/8443;NixOS 防火牆已在 `oci.nix` 放行。
+2. 建 DNS-only(灰雲)記錄,例如 `dns.hydroakri.cc` A/AAAA 指向 oci 的公網 IP,客戶端用這個主機名連線,否則憑證不匹配。
+3. 用 `kdig @<主機名> +tls / +https / +quic` 各測一次。

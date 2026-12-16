@@ -307,12 +307,92 @@
         80
         443
         8448 # Matrix 联邦（fed.hydroakri.cc），走直连真实 IP，不经 cloudflared tunnel
+        853 # 加密 DNS DoT；设计与滥用防护见 README「加密 DNS」
+        8443 # 加密 DNS DoH
       ];
       # Simple Voice Chat 走獨立 UDP port,跟 MC 本身的 TCP 25565 分開協商,
       # services.minecraft-servers.openFirewall 不知道這個 mod 專屬 port 的存在
       allowedUDPPorts = [
         24454
+        853 # 加密 DNS DoQ
       ];
+    };
+
+    users.users.unbound.extraGroups = [ "acme" ];
+    services.unbound = {
+      # core.nix 的 libressl 不满足 withDoQ 的 openssl>=3.5 断言；clangStdenv 在 aarch64 无缓存
+      package = lib.mkForce (
+        pkgs.unbound.override {
+          withSystemd = true;
+          withDoH = true;
+          withDoQ = true;
+        }
+      );
+      settings = {
+        server = {
+          interface = [
+            "0.0.0.0"
+            "::"
+            "0.0.0.0@853"
+            "::@853"
+            "0.0.0.0@8443"
+            "::@8443"
+          ];
+          # 53 不在防火墙放行列表里，明文查询到不了这里
+          access-control = [
+            "0.0.0.0/0 allow"
+            "::/0 allow"
+          ];
+          # 开放解析器：按来源 IP 限速（先于缓存查询，超限直接丢弃），并放大 TCP 连接槽
+          # 本机查询（系统解析）用 mini，其余客户端用 big
+          define-tag = ''"mini big"'';
+          access-control-tag = [
+            "127.0.0.0/8 \"mini\""
+            "::1/128 \"mini\""
+            "0.0.0.0/0 \"big\""
+            "::/0 \"big\""
+          ];
+          msg-cache-size = "256m";
+          rrset-cache-size = "512m";
+          prefetch = true;
+          serve-expired = true;
+          serve-expired-ttl = 86400;
+          serve-expired-client-timeout = 0;
+          ip-ratelimit = 200;
+          incoming-num-tcp = 200;
+          tls-port = 853;
+          quic-port = 853;
+          https-port = 8443;
+          tls-service-key = "/var/lib/acme/hydroakri.cc/key.pem";
+          tls-service-pem = "/var/lib/acme/hydroakri.cc/fullchain.pem";
+        };
+        # 境外节点递归不受污染；forward-first 在转发返回 SERVFAIL 时回退到递归；上游完全无响应时的行为未验证
+        forward-zone = [
+          {
+            name = ".";
+            forward-addr = [ "127.0.0.1@5300" ];
+            forward-first = true;
+          }
+        ];
+        rpz = lib.mkForce [
+          {
+            name = "blocklist-mini";
+            url = "https://raw.githubusercontent.com/hydroakri/dnscrypt-proxy-blocklist/release/blocklist-mini.rpz";
+            zonefile = "/var/lib/unbound/blocklist-mini.rpz";
+            rpz-log = true;
+            for-downstream = false;
+            tags = ''"mini"'';
+          }
+          {
+            name = "blocklist-big";
+            url = "https://raw.githubusercontent.com/hydroakri/dnscrypt-proxy-blocklist/release/blocklist.rpz";
+            zonefile = "/var/lib/unbound/blocklist-big.rpz";
+            rpz-log = true;
+            for-downstream = false;
+            tags = ''"big"'';
+          }
+        ];
+      };
     };
 
     environment.systemPackages = [
@@ -1267,6 +1347,7 @@
         reloadServices = [
           "nginx.service"
           "stalwart.service"
+          "unbound.service"
         ];
         # 续期时复用同一把私钥（只换证书本身），这样 mail.hydroakri.cc 的 DANE/TLSA
         # 记录绑死这把公钥指纹后就永远不用跟着换证书更新
