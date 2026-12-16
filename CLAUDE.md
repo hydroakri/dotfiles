@@ -59,6 +59,12 @@ No test suite. Correctness = `nixos-rebuild build` succeeding + CI building all 
 - On a branch used for external device/hardware testing: don't commit or push a fix until the user explicitly confirms the overall test passed. A reported test *failure* is not permission to commit.
 - Destructive verification steps (restore → inspect → cleanup): separate commands, never bundled — cleanup must not run before the result is inspected.
 - Before saying a host is safe to reboot, read its project notes and list every runtime-only step (hand-applied rules, mounts, scripts staged under temporary directories) with its re-apply command. Unit and config probes cannot see that state.
+- Option or sysctl/modprobe/udev change: read the device or runtime state the option is meant to change, not only the parameter. Before handing over the switch command, say what a module reload does not reset.
+- Changing a systemd unit's user, or adding a network step to one: grep `flake/modules/features/networking/proxy.nix` for uid-based tun exclusion and fake-IP DNS first. Root is excluded from the tun while DNS still answers fake addresses, so the connection hangs in SYN-SENT; build and `nix flake check` show none of it.
+- Before asking for a switch that restarts a service, run the post-switch probe list against every path the restart touches and keep the results. A post-switch failure is only attributable if the same probe ran before.
+- Edit to a module shared across hosts: also `nix eval ./flake#nixosConfigurations.<host>.config.system.build.toplevel.drvPath` for every host. `nix flake check` on x86 prints that it omitted aarch64, and a host build covers only one host.
+- Script handed over for the user to run: resolve every external command with `command -v` under the PATH the script sets. `bash -n` and shellcheck do not check that the commands exist.
+- Migration/parallel-install scaffolding: the host name the bare `nh os switch` resolves to must carry the layout of the running machine before the first boot (a warning is not a barrier). Name the end condition when creating the scaffolding; fold it back once the new system boots and prove the refactor with an identical toplevel store path.
 
 ### Secrets (sops-nix)
 
