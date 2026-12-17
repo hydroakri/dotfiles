@@ -771,6 +771,145 @@
       };
     };
 
+    # metasearch 的 DuckDuckGo 中继：Worker 不能走 Tor，DDG 对机房/Cloudflare 出口弹图片验证码，
+    # 所以经本机 Tor 取 html 结果再转回去。脚本来自 metasearch 仓库 relay/ddg-relay.mjs。
+    # 只监听 127.0.0.1:8788，不对外暴露；同机的 metasearch 服务直接连它
+    services.tor = {
+      enable = true;
+      client.enable = true; # 仅本机 SOCKS5 127.0.0.1:9050，不做中继节点
+    };
+    systemd.services.ddg-relay = {
+      after = [ "tor.service" ];
+      requires = [ "tor.service" ];
+      wantedBy = [ "multi-user.target" ];
+      path = [
+        pkgs.curl
+        pkgs.openssl
+      ];
+      environment.PORT = "8788";
+      serviceConfig = {
+        # 密钥首次启动时生成，存 /var/lib/private/ddg-relay/secret（仅 root 可读）；
+        # 取出后 `wrangler secret put DDG_RELAY_SECRET` 填同一个值
+        ExecStart = pkgs.writeShellScript "ddg-relay-start" ''
+          f="$STATE_DIRECTORY/secret"
+          [ -s "$f" ] || openssl rand -hex 24 > "$f"
+          RELAY_SECRET="$(cat "$f")" exec ${pkgs.nodejs}/bin/node ${./ddg-relay.mjs}
+        '';
+        Restart = "always";
+        RestartSec = 3;
+        DynamicUser = true;
+        StateDirectory = "ddg-relay";
+        StateDirectoryMode = "0700";
+        MemoryMax = "200M";
+        NoNewPrivileges = true;
+        PrivateTmp = true;
+        PrivateDevices = true;
+        ProtectSystem = "strict";
+        ProtectHome = true;
+        ProtectKernelTunables = true;
+        ProtectControlGroups = true;
+        RestrictAddressFamilies = [
+          "AF_INET"
+          "AF_INET6"
+        ];
+      };
+    };
+
+    # metasearch（github.com/hydroakri/metasearch，分支 feat/aggregate-search）：
+    # Cloudflare 免费版 Worker 的 CPU 上限放不下搜索请求（1102），所以在本机用 wrangler dev（workerd）跑。
+    # 代码在每次启动时 git 拉最新并 bun install，更新 = `systemctl restart metasearch`。
+    # D1 是本地 sqlite（/var/lib/metasearch/state），限流器是 miniflare 内置的。
+    # 注意：workerd 靠 nix-ld 跑 npm 里的预编译二进制；需要 SSL_CERT_FILE，否则所有出站 TLS 都失败。
+    # Brave 的 PoW 令牌需要有人在浏览器里打开站点走一次流程才会入库。
+    users.users.metasearch = {
+      isSystemUser = true;
+      group = "metasearch";
+      home = "/var/lib/metasearch";
+    };
+    users.groups.metasearch = { };
+    systemd.services.metasearch =
+      let
+        repo = "https://github.com/hydroakri/metasearch.git";
+        branch = "feat/aggregate-search";
+        prepare = pkgs.writeShellScript "metasearch-prepare" ''
+          set -eu
+          # 只打印失败的命令原文（不展开变量），免得密钥进日志
+          trap 'echo "prepare failed (exit $?) at line $LINENO: $BASH_COMMAND" >&2' ERR
+          cd "$STATE_DIRECTORY"
+          if [ ! -d app/.git ]; then
+            git clone --quiet --branch ${branch} ${repo} app
+          fi
+          cd app
+          git fetch --quiet origin ${branch}
+          git checkout --quiet --force -B ${branch} origin/${branch}
+          bun install
+          # 会话签名密钥首次生成后保持不变，换了会让已发出的分页令牌全部失效
+          [ -s "$STATE_DIRECTORY/jwt_secret" ] || head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n' > "$STATE_DIRECTORY/jwt_secret"
+          umask 077
+          {
+            echo "JWT_SECRET=$(cat "$STATE_DIRECTORY/jwt_secret")"
+            echo "DDG_RELAY_URL=http://127.0.0.1:8788/ddg"
+            echo "DDG_RELAY_SECRET=$(cat "$CREDENTIALS_DIRECTORY/ddg")"
+          } > .dev.vars
+          node node_modules/wrangler/bin/wrangler.js d1 migrations apply kagi-sessions --local --persist-to "$STATE_DIRECTORY/state"
+        '';
+      in
+      {
+        after = [
+          "network-online.target"
+          "ddg-relay.service"
+        ];
+        wants = [
+          "network-online.target"
+          "ddg-relay.service"
+        ];
+        wantedBy = [ "multi-user.target" ];
+        path = [
+          pkgs.bun
+          pkgs.nodejs
+          pkgs.git
+        ];
+        environment = {
+          HOME = "/var/lib/metasearch";
+          SSL_CERT_FILE = "/etc/ssl/certs/ca-certificates.crt";
+          WRANGLER_SEND_METRICS = "false";
+          # 服务不继承登录 shell 的变量；workerd 是预编译二进制，要靠 nix-ld 找到动态链接器和库
+          NIX_LD = "/run/current-system/sw/share/nix-ld/lib/ld.so";
+          NIX_LD_LIBRARY_PATH = "/run/current-system/sw/share/nix-ld/lib";
+          CI = "1"; # 不弹交互提示，不查更新
+        };
+        serviceConfig = {
+          ExecStartPre = prepare;
+          ExecStart = pkgs.writeShellScript "metasearch-run" ''
+            cd "$STATE_DIRECTORY/app"
+            exec node node_modules/wrangler/bin/wrangler.js dev --local --ip 127.0.0.1 --port 8799 \
+              --persist-to "$STATE_DIRECTORY/state" --show-interactive-dev-session=false
+          '';
+          # 中继密钥在它自己的 DynamicUser 状态目录里（仅 root 可读），以凭据形式交给本服务
+          LoadCredential = "ddg:/var/lib/private/ddg-relay/secret";
+          TimeoutStartSec = "10min"; # 首次要 clone + bun install
+          Restart = "always";
+          RestartSec = 5;
+          # 固定系统用户而不是 DynamicUser，且不开 ProtectSystem/PrivateDevices/PrivateTmp：
+          # 同样的命令在普通用户下几秒跑完，在 DynamicUser+这些沙箱选项下 wrangler 的
+          # d1 迁移会卡死（strace 到 execve 为止没定位出具体哪一项），所以先取消这些选项
+          User = "metasearch";
+          Group = "metasearch";
+          StateDirectory = "metasearch";
+          StateDirectoryMode = "0700";
+          MemoryMax = "2G";
+          NoNewPrivileges = true;
+          ProtectHome = true;
+          # AF_NETLINK：node 的 os.networkInterfaces() 用它读网卡，缺了会报 EAFNOSUPPORT(97)，wrangler dev 起不来
+          RestrictAddressFamilies = [
+            "AF_INET"
+            "AF_INET6"
+            "AF_UNIX"
+            "AF_NETLINK"
+          ];
+        };
+      };
+
     # cloudflared tunnel：统一藏住 oci 的源站 IP
     # tunnel 是 `cloudflared tunnel create` 在本机建的（经典 credentials.json + 宣告式 ingress）
     services.cloudflared = {
@@ -851,6 +990,9 @@
           "element.hydroakri.cc" = {
             service = "https://127.0.0.1:443";
             originRequest.originServerName = "element.hydroakri.cc";
+          };
+          "search.hydroakri.cc" = {
+            service = "http://127.0.0.1:8799"; # metasearch（wrangler dev），只在回环上
           };
           # 不列入：fed.*（直连公网 IP，见 matrix-synapse 旁注释）；
           # *.bsky.*（originServerName 不能是通配 SNI，有第二个账号时再处理）。
