@@ -16,6 +16,22 @@ let
     inherit mountpoint;
     mountOptions = btrfsOptions ++ hardenedOptions;
   };
+  # Data disk: no snapper, light compression (game assets are mostly compressed), boot continues if it is absent.
+  dataSubvolume = mountpoint: {
+    inherit mountpoint;
+    mountOptions = [
+      "rw"
+      "ssd"
+      "space_cache=v2"
+      "noatime"
+      "commit=60"
+      "compress=zstd:1"
+      "discard=async"
+      "nofail"
+      "x-systemd.device-timeout=10s"
+    ]
+    ++ hardenedOptions;
+  };
 in
 {
   disko.devices = {
@@ -66,6 +82,36 @@ in
                   "home/.snapshots" = { };
                   "persistent/.snapshots" = { };
                 };
+              };
+            };
+          };
+        };
+      };
+    };
+    # Former system disk. Unlocked after boot with a keyfile on /persistent (see crypttab in omen15.nix).
+    disk.hynix = {
+      type = "disk";
+      device = "/dev/disk/by-id/nvme-SK_hynix_PC711_HFS512GDE9X073N_CJ12N693212102O1U";
+      content = {
+        type = "gpt";
+        partitions.data = {
+          size = "100%";
+          content = {
+            type = "luks";
+            name = "cryptdata";
+            initrdUnlock = false;
+            settings = {
+              keyFile = "/persistent/etc/cryptsetup-keys.d/data.key";
+              allowDiscards = true;
+            };
+            extraFormatArgs = [
+              "--sector-size"
+              "4096"
+            ];
+            content = {
+              type = "btrfs";
+              subvolumes = {
+                "data" = dataSubvolume "/data";
               };
             };
           };

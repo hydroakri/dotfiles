@@ -205,6 +205,11 @@
     enable = true;
     user = config.mainUser;
   };
+  # Data disk is unlocked in stage 2 by a keyfile on the already-unlocked root, so there is no second FIDO touch.
+  environment.etc.crypttab.text = ''
+    cryptdata /dev/disk/by-id/nvme-SK_hynix_PC711_HFS512GDE9X073N_CJ12N693212102O1U-part1 /persistent/etc/cryptsetup-keys.d/data.key luks,discard,nofail
+  '';
+  services.btrfs.autoScrub.fileSystems = [ "/data" ];
   environment.etc."nixos/nbfc.json".text = builtins.toJSON {
     SelectedConfigId = "HP OMEN Laptop 15-en0xxx";
   };
