@@ -32,6 +32,10 @@ HA + LIFX 灯泡:亮度和色温跟随太阳高度,日落后降到晚间亮度,�
 | `sleepAt` | 23:00 | 用户作息;也是晚间窗口倒推的起点 |
 | `timing.duskMinutes`、`sleepFadeMinutes`、`sleepStepMinutes`、`wakeLeadMinutes`、`handoverMinutes` | 30、60、5、30、10 | 设计选择。对数等比衰减参考 Zeitzer 的对数剂量-反应;起床渐亮同样按等比,色温从 `nightKelvin` 线性升到太阳值;交回太阳曲线按余弦缓动 |
 | `timing.dawnStartElevation` | -6° | 民用暮光的边界,即"天蒙蒙亮",HA 的 `next_dawn` 也用它;此阶段 `elevation` 每 2 分钟刷新。中纬度约在日出前 30–40 分钟,纬度越高、越接近夏至越长。日出的标准定义是 -0.833°;-10° 约早 15 分钟,户外约 0.1 lx |
+| `presenceFromMobileApp` | false;rpi4-switch 为 true | 任一已登记的 Companion 设备(`integration_entities('mobile_app')`)在 `phoneSilenceMinutes` 内有更新就算在家。不指定设备,换手机或多人都适用;家里放着常开的平板会让它一直算在家。false = 只看 GPS `zone.home` |
+| `timing.phoneSilenceMinutes` | 20 min | 用户指定。手机只在家里 WiFi 上能连 HA,出门后没有数据;设备实体 20 分钟无更新就当不在家 |
+| `timing.manualLockHours` | 4 h | 设计选择 |
+| `timing.autoOnElevation`、`awayOffMinutes` | 3°、5 min | 设计选择。3° 时亮度曲线约 90%,太阳基本落下;`awayOffMinutes` 同时是离家防抖和复查间隔 |
 | `timing.dayResetElevation`、`alarmWindowHours`、`updateMinutes`、`transitionSeconds` | 5°、12 h、2 min、120 s | 设计选择。离现在超过 `alarmWindowHours` 的闹钟视为没设;`transitionSeconds` = `updateMinutes` × 60 时灯不停顿,起床曲线按这个时长提前求值 |
 
 ## 起床曲线
@@ -49,6 +53,22 @@ HA + LIFX 灯泡:亮度和色温跟随太阳高度,日落后降到晚间亮度,�
 - 太阳时刻由 HA 的 `sun` 集成按经纬度计算,`elevation` 在航海暮光里每 4 分钟刷新一次,dawn 的开始时刻有约 4 分钟误差。
 - 开灯只发生在 `zone.home`(在家人数)大于 0 且灯关着、`lifx_manual` 关着时,涉及 `lifx_dawn_start` 和 `lifx_wake_start`。无人在家时这两条不开灯,灯保持由"出门关灯"关掉的状态。
 - 闹钟时间取自 `nextAlarm`,即 Sleep as Android 里设置的时间;智能唤醒提前响铃时传感器是否变化未验证。`wakeAt`、`wakeEvent` 只触发交回太阳曲线,没有 dawn 和 wake 阶段。
+
+## 无人值守的开关灯
+
+| 自动化 | 触发 | 条件 | 动作 |
+|---|---|---|---|
+| `lifx_auto_on` | 太阳高度降到 `autoOnElevation` 以下;有人到家(手机重新有数据,或 GPS 到家);HA 启动 | 灯关、`lifx_manual` 关、在家(见下)、太阳高度低于 `autoOnElevation`;非到家触发时还要 `lifx_asleep` 关 | 按当前曲线亮度和色温开灯 |
+| `lifx_away_off` | 每 `awayOffMinutes` 分钟;`lifx_phone_reporting` 变 off(`presenceFromMobileApp` 为 false 时为 `zone.home` 为 0 满 `awayOffMinutes` 分钟) | 不在家、灯开 | 关灯 |
+| `lifx_manual_reset` | 太阳升过 `dayResetElevation`;`lifx_manual` 开满 `manualLockHours` 小时 | 无 | 关 `lifx_manual` |
+
+- 开灯只用边沿触发,手动关灯在当晚有效,下一次日落、到家或 HA 重启会再开。
+- 关灯按状态判断而不是离开事件,所以灯不可达时漏掉的离开事件会在下一次复查补上。
+- `lifx_manual` 开满 `manualLockHours`(默认 4)小时或日出后自动解除。锁会同时挡住早上的 dawn/wake 开灯和曲线复写,所以必须在闹钟前过期。
+- 之前网页 UI 里的"回家开灯"、"出门关灯"是边沿触发且没有太阳条件;已被上面三条取代,应在 UI 里删除。
+- 设了 `presenceFromMobileApp` 后:在家 = 任一 Companion 设备的任一实体 `phoneSilenceMinutes` 内有更新(`binary_sensor.lifx_phone_reporting`);不在家 = 没有。手机不上外网 HA,GPS 离开事件不会发生,所以不用 GPS。出门后 20 分钟内灯关,回家手机一发数据就开灯。早上的 dawn/wake 在 `lifx_asleep` 开着时也算在家,因为休眠的手机整夜可能不发数据。
+- 未验证:手机在家休眠(doze)时多久发一次数据。超过 20 分钟没数据会被判成出门,灯被关;看 `binary_sensor.lifx_phone_reporting` 的历史,有误判就加大 `phoneSilenceMinutes`。
+- 记录保留 10 天(`recorder.purge_keep_days`)。
 
 ## 亮度上限的公式
 

@@ -173,6 +173,38 @@ let
   at = t: "${t}:00";
   hhmm = types.strMatching "[0-2][0-9]:[0-5][0-9]";
   # zone.home counts the persons at home; with nobody there the dawn and wake automations leave the light off.
+  gpsHome = {
+    condition = "numeric_state";
+    entity_id = "zone.home";
+    above = 0;
+  };
+  gpsAway = {
+    condition = "state";
+    entity_id = "zone.home";
+    state = "0";
+    "for".minutes = tm.awayOffMinutes;
+  };
+  # The phone only reaches HA on the home Wi-Fi, so any update from a Companion app device within phoneSilenceMinutes means home; GPS never reports a departure.
+  phoneReporting = "binary_sensor.lifx_phone_reporting";
+  usePhone = cfg.presenceFromMobileApp;
+  somebodyHome =
+    if usePhone then
+      {
+        condition = "state";
+        entity_id = phoneReporting;
+        state = "on";
+      }
+    else
+      gpsHome;
+  nobodyHome =
+    if usePhone then
+      {
+        condition = "state";
+        entity_id = phoneReporting;
+        state = "off";
+      }
+    else
+      gpsAway;
   mayAutoSwitchOn = [
     {
       condition = "state";
@@ -184,10 +216,20 @@ let
       entity_id = "input_boolean.lifx_manual";
       state = "off";
     }
+    somebodyHome
+  ];
+  # A phone asleep in doze can stay silent all night, so for the morning ramp being asleep counts as home.
+  mayWakeOn = lib.init mayAutoSwitchOn ++ [
     {
-      condition = "numeric_state";
-      entity_id = "zone.home";
-      above = 0;
+      condition = "or";
+      conditions = [
+        somebodyHome
+        {
+          condition = "state";
+          entity_id = "input_boolean.lifx_asleep";
+          state = "on";
+        }
+      ];
     }
   ];
   # Lowest level, warm: the sun-following update then continues from here.
@@ -300,6 +342,12 @@ in
       description = "light.turn_on brightness (0-255) at the end of the wind-down and whenever the light is on during the night.";
     };
 
+    presenceFromMobileApp = mkOption {
+      type = types.bool;
+      default = false;
+      description = "Home = any Companion app device registered in HA has updated within phoneSilenceMinutes. For a phone that reaches HA only on the home network, where GPS never reports a departure. False = GPS zone.home.";
+    };
+
     sleepAt = mkOption {
       type = hhmm;
       default = "23:00";
@@ -376,6 +424,26 @@ in
         type = types.numbers.between (-90) 90;
         default = 5;
         description = "Solar elevation (degrees) above which sleep mode is left even without an alarm.";
+      };
+      autoOnElevation = mkOption {
+        type = types.numbers.between (-90) 90;
+        default = 3;
+        description = "Solar elevation (degrees) below which someone at home switches the light on by itself: at sunset, on arrival after sunset, and after a HA restart.";
+      };
+      phoneSilenceMinutes = mkOption {
+        type = types.ints.positive;
+        default = 20;
+        description = "Minutes without any update from the phone's device before nobody counts as home; the phone only reaches HA on the home Wi-Fi.";
+      };
+      manualLockHours = mkOption {
+        type = types.ints.positive;
+        default = 4;
+        description = "Hours after which the manual lock releases itself, so a lock forgotten in the evening cannot block the next morning's wake-up ramp.";
+      };
+      awayOffMinutes = mkOption {
+        type = types.ints.positive;
+        default = 5;
+        description = "Minutes nobody has been home before the light is switched off; re-checked at this interval, so a missed leave event is corrected.";
       };
       updateMinutes = mkOption {
         type = types.ints.positive;
@@ -572,7 +640,7 @@ in
         # sqlite on an SD card: batch commits and keep little history
         recorder = {
           commit_interval = 60;
-          purge_keep_days = 3;
+          purge_keep_days = 10;
         };
 
         # Reset to off on every HA start so a restart mid-fade cannot freeze the colour updates.
@@ -605,6 +673,15 @@ in
                 state = dawnTemplate;
               }
             ];
+          }
+          {
+            binary_sensor = lib.optional usePhone {
+              name = "LIFX phone reporting";
+              unique_id = "lifx_phone_reporting";
+              state = "{% set ts = expand(integration_entities('mobile_app')) | map(attribute='last_updated') | list %}{{ ts | length > 0 and (now() - (ts | max)).total_seconds() < ${
+                toString (tm.phoneSilenceMinutes * 60)
+              } }}";
+            };
           }
           {
             sensor = [
@@ -664,6 +741,134 @@ in
                   color_temp_kelvin = sensorKelvin;
                   transition = tm.transitionSeconds;
                 };
+              }
+            ];
+          }
+          {
+            id = "lifx_auto_on";
+            alias = "LIFX switch on at dusk or on arrival";
+            # Edge triggers only, so a manual switch-off holds until the next sunset, arrival or restart.
+            triggers = [
+              {
+                trigger = "numeric_state";
+                entity_id = "sun.sun";
+                attribute = "elevation";
+                below = tm.autoOnElevation;
+              }
+              {
+                trigger = "numeric_state";
+                id = "arrive";
+                entity_id = "zone.home";
+                above = 0;
+              }
+              {
+                trigger = "homeassistant";
+                event = "start";
+              }
+            ]
+            ++ lib.optional usePhone {
+              trigger = "state";
+              id = "arrive";
+              entity_id = phoneReporting;
+              to = "on";
+            };
+            conditions = mayAutoSwitchOn ++ [
+              {
+                condition = "numeric_state";
+                entity_id = "sun.sun";
+                attribute = "elevation";
+                below = tm.autoOnElevation;
+              }
+              {
+                # Arrival while asleep (night, out past sleepAt) still lights the room, at the night level.
+                condition = "or";
+                conditions = [
+                  {
+                    condition = "trigger";
+                    id = "arrive";
+                  }
+                  {
+                    condition = "state";
+                    entity_id = "input_boolean.lifx_asleep";
+                    state = "off";
+                  }
+                ];
+              }
+            ];
+            actions = [
+              {
+                action = "light.turn_on";
+                target.entity_id = cfg.light;
+                data = {
+                  brightness = sensorBrightness;
+                  color_temp_kelvin = sensorKelvin;
+                  transition = 0;
+                };
+              }
+            ];
+          }
+          {
+            id = "lifx_away_off";
+            alias = "LIFX switch off when nobody is home";
+            # Level-based: runs every awayOffMinutes, so a leave event missed while the bulb was unreachable is still caught.
+            triggers = [
+              {
+                trigger = "time_pattern";
+                minutes = "/${toString tm.awayOffMinutes}";
+              }
+              (
+                if usePhone then
+                  {
+                    trigger = "state";
+                    entity_id = phoneReporting;
+                    to = "off";
+                  }
+                else
+                  {
+                    trigger = "numeric_state";
+                    entity_id = "zone.home";
+                    below = 1;
+                    "for".minutes = tm.awayOffMinutes;
+                  }
+              )
+            ];
+            conditions = [
+              nobodyHome
+              {
+                condition = "state";
+                entity_id = cfg.light;
+                state = "on";
+              }
+            ];
+            actions = [
+              {
+                action = "light.turn_off";
+                target.entity_id = cfg.light;
+              }
+            ];
+          }
+          {
+            id = "lifx_manual_reset";
+            alias = "LIFX release the manual lock";
+            # The lock blocks the wake-up ramp too, so a lock left on overnight must expire before the alarm.
+            triggers = [
+              {
+                trigger = "numeric_state";
+                entity_id = "sun.sun";
+                attribute = "elevation";
+                above = tm.dayResetElevation;
+              }
+              {
+                trigger = "state";
+                entity_id = "input_boolean.lifx_manual";
+                to = "on";
+                "for".hours = tm.manualLockHours;
+              }
+            ];
+            actions = [
+              {
+                action = "input_boolean.turn_off";
+                target.entity_id = "input_boolean.lifx_manual";
               }
             ];
           }
@@ -792,7 +997,7 @@ in
                 to = "on";
               }
             ];
-            conditions = mayAutoSwitchOn;
+            conditions = mayWakeOn;
             actions = [ lowestOn ];
           }
           {
@@ -810,7 +1015,7 @@ in
                 };
               }
             ];
-            conditions = mayAutoSwitchOn;
+            conditions = mayWakeOn;
             actions = [ lowestOn ];
           }
         ]

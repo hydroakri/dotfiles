@@ -90,6 +90,7 @@
       enable = true;
       light = "light.color_1600";
       nextAlarm = "sensor.sleep_as_android_next_alarm";
+      presenceFromMobileApp = true;
       sleepEvent = "event.sleep_as_android_user_notification";
     };
     # Subnet router: remote tailnet nodes reach the LAN (HA, LIFX). Routes need approval in headscale.
