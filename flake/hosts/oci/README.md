@@ -41,7 +41,7 @@
 - `_smtp._tls.hydroakri.cc` TXT:`v=TLSRPTv1; rua=mailto:tls-reports@hydroakri.cc`
 - `_dmarc.hydroakri.cc` TXT:`p=quarantine`(舊 Cloudflare Email Routing 年代留下的,現在繼續沿用,不用動)
 - **DNSSEC**:Cloudflare Dashboard → 這個 zone → DNS → 開關,domain 是在 CF 買的所以不用跨註冊商處理 DS 記錄,開了才能發布下面的 TLSA
-- `_25._tcp.mail.hydroakri.cc` **TLSA**(DANE,usage 3 / selector 1 / matching-type 1):值是目前這張憑證公鑰的 SHA-256 hash,算法見下方指令。因為 `security.acme.certs."hydroakri.cc"` 設了 `extraLegoRenewFlags = [ "--reuse-key" ]`,續期只換憑證不換金鑰,**這條記錄理論上發布後永久有效,不用跟著憑證續期更新**——除非哪天手動改了這個 nix 選項或整組金鑰重新生成,才需要重算:
+- `_25._tcp.mail.hydroakri.cc` **TLSA**(DANE,usage 3 / selector 1 / matching-type 1):值是目前這張憑證公鑰的 SHA-256 hash,算法見下方指令。因為 `security.acme.certs."hydroakri.cc"` 設了 `extraLegoRenewFlags = [ "--reuse-key" ]`,續期只換憑證不換金鑰,**續期不會使這條記錄失效**。證書目錄哈希的輸入(`keyType`、`extraLego*Flags`、`dnsProvider`、ACME server、email)任一變動都會換目錄並生成新金鑰,`--reuse-key` 無舊金鑰可用。`keyType` 已在 `oci.nix` 顯式固定,避免跟隨 nixpkgs 預設值;改動上述選項後必須重算 TLSA:
   ```bash
   openssl x509 -in /var/lib/acme/hydroakri.cc/cert.pem -noout -pubkey \
     | openssl pkey -pubin -outform DER \

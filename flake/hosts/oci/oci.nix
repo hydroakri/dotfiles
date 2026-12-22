@@ -1494,6 +1494,8 @@
         # 续期时复用同一把私钥（只换证书本身），这样 mail.hydroakri.cc 的 DANE/TLSA
         # 记录绑死这把公钥指纹后就永远不用跟着换证书更新
         extraLegoRenewFlags = [ "--reuse-key" ];
+        # keyType 参与证书目录哈希；跟随 nixpkgs 默认值会在升级时换目录、换私钥，使 TLSA 失效
+        keyType = "ec384";
       };
       # 独立签发：PDS 账号 handle 未来要支持 <user>.bsky.hydroakri.cc 这种二级子域，
       # 现有的 *.hydroakri.cc 只覆盖一层，盖不到这个深度
