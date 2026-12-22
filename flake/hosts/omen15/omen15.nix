@@ -71,9 +71,9 @@
         "sk-ssh-ed25519@openssh.com AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tAAAAIAw4ah1WaneMXXpgSwKQ43GLuLDg+7FQOzg6+Sw0JgqIAAAABHNzaDo= nitrokey"
       ];
       u2fMappings = "hydroakri:owBYeHN6l0L7NTWQJ+iHn18m8CiXzAy2JggKsESzbEXtAXMcJ5fSTxANHwCFUtm7fJPta9SPXOZaHNr3pmIng2leqP7NyycxJ/wIhv03oJgNxgAWi4fNNtw3Y+uCP2hnjZ3VZay4oh2NkmXmSAm/164uQOi38OAbtHvFYgFM1EeLOtkZweoI3DmIAlC6TaQ0fkWthUGYVxTadelu,WBJenK89qfrOaCmV+dB+WVd2rBL+GzGp28r6X/NgRhLnKXvz2u8BEtUZ9ERbmfyXYkN9/pwi3llmoboiail86A==,es256,+presence\n";
-      # hash 绑定设备描述符；不含 via-port/parent-hash，换口或经 hub 仍可用
+      # 按 serial 绑定；hash 随描述符变化会使规则失效，不用。不含 via-port，换口或经 hub 仍可用
       usbguardRules = ''
-        allow id 20a0:42b2 serial "" name "Nitrokey 3" hash "kSortoF1dGu28PvJ1LQ1E4Wz0jsZI/PC8gMxXpRmV3Y="
+        allow id 20a0:42b2 serial "1ddbc44c1fcd7d58b25056992d527b43" name "Nitrokey 3"
       '';
     };
     performance.vendor = "amd";
