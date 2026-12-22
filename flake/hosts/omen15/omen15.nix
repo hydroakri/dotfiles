@@ -218,6 +218,15 @@
   networking.networkmanager = {
     wifi.backend = "wpa_supplicant";
   };
+  # BT listen ports (Motrix 21301/26701, Rayburst 29120 TCP+uTP); IPv4 is behind CGNAT, so only IPv6 inbound can reach them.
+  networking.firewall.allowedTCPPorts = [
+    21301
+    29120
+  ];
+  networking.firewall.allowedUDPPorts = [
+    21301
+    29120
+  ];
   systemd.services.nbfc_service = {
     # nbfc-linux fancontrol
     enable = true;

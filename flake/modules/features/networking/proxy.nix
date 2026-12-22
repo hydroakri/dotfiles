@@ -1091,6 +1091,8 @@
                       oifname { "lo", "tun0", "tailscale0" } accept
                       ip daddr { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16, 224.0.0.0/4, 255.255.255.255 } accept
                       ip6 daddr { fc00::/7, fe80::/10, ff00::/8 } accept
+                      # Replies of inbound connections (SYN-ACK of a user-owned listener) would match skuid and be dropped.
+                      ct direction reply accept
                       meta skuid 1000-59999 drop
                     }
                   }

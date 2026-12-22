@@ -1,4 +1,6 @@
 // Fetches DuckDuckGo's html results over Tor and returns the HTML unchanged.
+// A second route, /sp, fetches pages from www.startpage.com over Tor for one
+// session at a time: all requests with the same session id share a circuit.
 // Run it on any machine that has `tor` and `curl` (node >= 18 or bun):
 //
 //   RELAY_SECRET=<long random string> node relay/ddg-relay.mjs
@@ -55,6 +57,50 @@ const fetchViaTor = (query) =>
     );
   });
 
+// Startpage: the same circuit for every request of a session (its pass is
+// bound to the exit address), named by the session id in the SOCKS login.
+const SP_PATH =
+  /^\/(?:do\/search\?|sp\/search\?|\.within\.website\/x\/cmd\/anubis\/api\/pass-challenge\?)?[\x21-\x7e]*$/;
+
+const startpageViaTor = (session, path, cookie) =>
+  new Promise((resolve, reject) => {
+    const args = [
+      "-sS",
+      "-i",
+      "-m",
+      "12",
+      "-x",
+      `socks5h://sp${session}:x@${TOR}`,
+      "-A",
+      "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36",
+    ];
+    if (cookie) args.push("-H", `cookie: ${cookie}`);
+    args.push(`https://www.startpage.com${path}`);
+    execFile(
+      "curl",
+      args,
+      { maxBuffer: 6 * 1024 * 1024, encoding: "utf8" },
+      (err, out) => {
+        if (err) return reject(err);
+        const cut = out.indexOf("\r\n\r\n");
+        if (cut < 0) return reject(new Error("no headers"));
+        const head = out.slice(0, cut).split("\r\n");
+        const status = Number(head[0].split(" ")[1]);
+        const cookies = [];
+        let location;
+        for (const line of head.slice(1)) {
+          const i = line.indexOf(":");
+          if (i < 0) continue;
+          const name = line.slice(0, i).toLowerCase();
+          const value = line.slice(i + 1).trim();
+          if (name === "set-cookie") cookies.push(value);
+          else if (name === "location") location = value;
+        }
+        resolve({ status, cookies, location, body: out.slice(cut + 4) });
+      },
+    );
+  });
+
 const blocked = (html) => /anomaly-modal|challenge-form|anomaly\.js/.test(html);
 
 createServer(async (req, res) => {
@@ -62,13 +108,41 @@ createServer(async (req, res) => {
     res.writeHead(code, { "content-type": type });
     res.end(body);
   };
-  if (req.method !== "POST" || req.url !== "/ddg") return end(404);
+  if (req.method !== "POST" || (req.url !== "/ddg" && req.url !== "/sp"))
+    return end(404);
   if (!same(String(req.headers["x-relay-secret"] || ""), SECRET))
     return end(401);
   let raw = "";
   for await (const chunk of req) {
     raw += chunk;
-    if (raw.length > 4096) return end(413);
+    if (raw.length > 8192) return end(413);
+  }
+  if (req.url === "/sp") {
+    let body;
+    try {
+      body = JSON.parse(raw);
+    } catch {
+      return end(400);
+    }
+    const session = String(body.session || "");
+    const path = String(body.path || "");
+    const cookie = String(body.cookie || "");
+    if (
+      !/^[0-9a-f]{8,32}$/.test(session) ||
+      path.length > 1500 ||
+      !SP_PATH.test(path) ||
+      !/^[\x20-\x7e]{0,4096}$/.test(cookie)
+    )
+      return end(400);
+    try {
+      return end(
+        200,
+        JSON.stringify(await startpageViaTor(session, path, cookie)),
+        "application/json",
+      );
+    } catch {
+      return end(502);
+    }
   }
   let query;
   try {
