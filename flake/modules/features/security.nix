@@ -54,6 +54,8 @@
       "oops=panic"
       # zram 已让休眠不可用；显式禁用防止替换休眠镜像恢复内核
       "nohibernate"
+      # 不让 systemd 自动再开 sshd：本地 socket，虚拟机里还有 vsock，都不经过防火墙（secureblue）
+      "systemd.ssh_auto=no"
       "kfence.sample_interval=100"
       # 提高 HWRNG 对内核熵池的贡献质量（ANSSI R8）
       "rng_core.default_quality=500"
@@ -373,7 +375,7 @@
       lib.mkIf (config.services.displayManager.enable && config.networking.networkmanager.enable)
         {
           # 26.11's NM module sets CAP_CHOWN here; keep the denylist form.
-          CapabilityBoundingSet = lib.mkForce "~CAP_AUDIT_WRITE CAP_BPF CAP_DAC_OVERRIDE CAP_KILL CAP_SYS_CHROOT CAP_SYS_MODULE";
+          CapabilityBoundingSet = lib.mkForce "~CAP_AUDIT_WRITE CAP_BPF CAP_DAC_OVERRIDE CAP_SYS_CHROOT CAP_SYS_MODULE";
           DeviceAllow = "/dev/net/tun";
           DevicePolicy = "closed";
           # NM 需要能连 /run/dbus/
@@ -434,8 +436,9 @@
         doas.u2fAuth = lib.mkDefault (config.modules.security.u2fMappings != "");
         login.u2fAuth = lib.mkDefault (config.modules.security.u2fMappings != "");
 
-        system-login.failDelay.enable = lib.mkDefault true;
-        system-login.failDelay.delay = lib.mkDefault 4000000;
+        # NixOS 上没有服务 include system-login；ly 和 noctalia 锁屏都走 login（nix-mineral）
+        login.failDelay.enable = lib.mkDefault true;
+        login.failDelay.delay = lib.mkDefault 4000000;
         # yescrypt 下 rounds 就是 cost factor(1-11),65536 会让 crypt_gensalt 报错
         # invalid argument,详见 docs/known-breaking-settings.md
         passwd.rules.password.unix.settings.rounds = lib.mkDefault 8;

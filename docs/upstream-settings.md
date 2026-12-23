@@ -206,7 +206,7 @@ mobile/handset tuning.
 | zram-generator size/algorithm — no new gap                                                           | Already-decided 16GB cap (2026-08-11) vs. cachyos's uncapped `ram`; `compression-algorithm=zstd` matches                                                                                                                                                                                                                        |
 | cachyos `30-zram.rules`' inline `SYSCTL{vm.swappiness}="150"` not ported                             | Redundant re-assertion at zram-device-init time (vs. this repo's boot-time `mkOverride 950` sysctl); different value anyway (150 vs. our deliberate 180) so porting it would just fight the existing sysctl — low-stakes, not pursued                                                                                           |
 | scx scheduler — not diffable                                                                         | `linux-cachyos`/sched-ext isn't in the vendored `cachyos` snapshot (that's `CachyOS-Settings`, a different repo); no local vendor content exists to compare `scx_rusty` against                                                                                                                                                 |
-| snd-hda-intel udev — confirmed intentional simplification, not a gap                                 | This repo hardcodes `power_save=1` on battery / `0` on AC; cachyos's `20-audio-pm.rules` instead captures the driver's actual shipped default on first boot and restores _that_ on battery. Simpler and deliberate-looking; the AC (anti-crackle) behavior — the one that actually matters day-to-day — is identical either way |
+| snd-hda-intel udev — confirmed intentional simplification, not a gap                                 | This repo hardcodes `power_save=1` on battery / `0` on AC; cachyos's `20-audio-pm.rules` instead captures the driver's actual shipped default on first boot and restores _that_ on battery. Simpler and deliberate-looking; the AC (anti-crackle) behavior — the one that actually matters day-to-day — is identical either way **Not at boot, see 2026-12-23** |
 | PCIe ASPM/`amd_pstate=active`/teo governor (`powersave.nix`) — confirmed self-authored, not diffable | No file in the vendored `cachyos` snapshot mentions `amd_pstate`, `pcie_aspm`, or `cpuidle`; provenance table's "self-authored udev script" attribution is accurate, nothing to compare against                                                                                                                                 |
 | kloak — not reviewable with current tooling                                                          | kloak's own upstream repo was never vendored (only nixpkgs' binary package is used); none of the 8 `refresh.sh` sources is kloak itself. Would need a 9th vendor source to do a real diff                                                                                                                                       |
 | IPv6 privacy addresses / MAC randomization — no gap                                                  | `wifi.macAddress`/`wifi.scanRandMacAddress`/`ethernet.macAddress` (desktop-only) already comprehensively set in `privacy.nix:157-160`; initial "not yet reviewed" tag was stale, not an actual gap                                                                                                                              |
@@ -378,6 +378,31 @@ Open items
 | `noexec` on `/tmp`,`/dev/shm` | Games, Flatpak, browsers and servers not tested |
 
 Deployed: omen15 only (`switch` twice, then rebooted). oci and rpi4-*: eval only.
+
+### 2026-12-23 (upstream sync, including changes that earlier reviews missed)
+
+Sources read up to: cachyos `323f895` (12-19), kicksecure `3e4f1da` (12-04), secureblue `c471091` (12-22), bazzite
+`7f9bea0` (12-20), nix-mineral `53c01af` (12-16), pop `5005796` (07-18), grapheneos `05aebab` (12-20), openbsd `33fcb27`
+(12-22). Not read: Tails, its GitLab host is not on the network allowlist of the review session.
+
+"VM" is a NixOS VM test that imports the real module (emulated CPU, stock kernel).
+
+| Item | Decision / evidence |
+| --- | --- |
+| Applied, all hosts: fail delay on `login` instead of `system-login` (nix-mineral `0dbe074`, 12-15) | No NixOS service includes `system-login`. VM: `login` refuses a wrong password after 4.7 s on average, 2.4 s before (`pam_unix` alone asks for 2 s) |
+| Applied, all hosts: `systemd.ssh_auto=no` (secureblue `3504d3a`, 02-15) | `systemd-ssh-generator` starts sshd on a local socket and, in a VM, on vsock; neither passes the firewall. VM: the local socket is gone and login on port 22 still works; vsock was not tested |
+| Applied, all hosts: the hdparm rule matches `ENV{ID_BUS}=="ata"` and skips USB drives (cachyos `f7add6a`, 09-22; `6bf8720`, 09-24) | `ATTRS{id/bus}` does not exist, so the rule never matched. VM: it now runs for a SATA hard disk and not for a USB one. No host has an ATA hard disk at present |
+| Applied, omen15: NetworkManager keeps `CAP_KILL` (secureblue `9c174b5`, 10-19) | Without it dnsmasq outlives the hotspot that started it. VM: the second start of a hotspot failed with "address already in use", now it can be switched on and off |
+| Applied, omen15: the sound rules react to `Mains` supplies only, and check the adapter when the card appears (cachyos `c8e575b`, 09-24) | USB-C ports and wireless mice also report `POWER_SUPPLY_ONLINE`. At boot the adapter can come first, and its event has then passed. VM, adapter first, on AC: `power_save` stayed 1, now 0. Which one comes first on omen15 is not known |
+| Not applied: `kernel.sysrq` 176 (cachyos `323f895`, 12-19) | Leaves only S, U and B of REISUB; R needs bit 4, E and I need bit 64, so 246 stays. Cost, VM: on a TTY with autologin, SysRq+K or SysRq+E ends the session and `getty` opens a new, unlocked one |
+| Not applied: `kvm-amd.nested=0`, `kvm-intel.nested=0` (secureblue `4ca4172`, 10-01) | A guest could no longer run KVM, WSL2, Hyper-V or VBS itself; omen15 keeps that possible |
+| Kept: `bdev_allow_write_mounted=0` (Kicksecure dropped it in `1a71a3e`) | Their reason: online resize of a mounted filesystem fails. Boot once without it for such work |
+| Not applied: `CAP_DAC_READ_SEARCH` for NetworkManager (secureblue `0b917dc`) | Reads the certificates of imported OpenVPN profiles; no VPN plugin is installed |
+| Not applied: `vm.mmap_rnd_bits=30` (secureblue `340af97`) | Only for a game whose anti-cheat fails with 32 |
+| Not applied: removal of the NVIDIA USB/UCSI functions (bazzite `ac342b8`) | Needs `lspci -d 10de:` from omen15 |
+| Not applied: check for browsers installed as Flatpaks (secureblue `f658f0e`) | A check, not a setting |
+
+Deployed: nothing.
 
 ## Quarterly review process (Plan A: manual)
 
