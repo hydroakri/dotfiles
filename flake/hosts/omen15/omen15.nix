@@ -203,7 +203,7 @@
     26701
     29120
   ];
-  # ROS 2 DDS discovery and data for domains 0-0 (multicast needs these open)
+  # ROS 2 DDS discovery and data for domain 0; multicast needs these open
   networking.firewall.allowedUDPPortRanges = [
     {
       from = 7400;

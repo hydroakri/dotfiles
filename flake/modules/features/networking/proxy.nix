@@ -137,13 +137,13 @@
       tailscalePort = 41641; # tailscaled's default; fixed so the firewall can allow direct peer traffic
       xrayWarp =
         config.modules.proxy.xrayClient.enable && config.modules.proxy.xrayClient.warpSopsFile != null;
-      # Only needed while root bypasses the tun (see exclude_uid_range).
       startsAfter = [
         "network-online.target"
       ]
       ++ lib.optional config.services.unbound.enable "unbound.service"
       ++ lib.optional config.services.dnscrypt-proxy.enable "dnscrypt-proxy.service"
       ++ lib.optional config.services.tor.enable "tor.service";
+      # Only needed while root bypasses the tun (see exclude_uid_range).
       rootProxyEnv =
         lib.optionalAttrs
           (config.modules.proxy.singbox.enable && config.modules.proxy.singbox.dns && !xrayWarp)
