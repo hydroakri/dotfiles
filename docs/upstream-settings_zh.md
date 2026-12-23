@@ -364,7 +364,7 @@ OpenBSD、Tails(共 9 个)。过程/工具类记录(修的 bug、查过但没结
 | 项 | 决定 / 依据 |
 | --- | --- |
 | 应用，全部主机：`kernel.sysrq` 246 → 176（cachyos `323f895`） | VM：246 时在自动登录的 TTY 上按 SysRq+K 或 SysRq+E 会结束会话，`getty` 随即打开一个新的、未锁定的会话；176 时都不会 |
-| 应用，全部主机：`login`、`su`、`doas` 的密码错误延迟（nix-mineral `0dbe074`） | 原先挂在 `system-login` 上，NixOS 没有服务 include 它 |
+| 应用，全部主机：`login`、`su`、`doas` 的密码错误延迟（nix-mineral `0dbe074`） | 原先挂在 `system-login` 上，NixOS 没有服务 include 它。VM：输错密码后平均 4.4–4.7 s 才被拒绝，之前是 1.9–2.8 s（`pam_unix` 自己要求 2 s） |
 | 应用，x86：`kvm-amd.nested=0`、`kvm-intel.nested=0`（secureblue `4ca4172`） | 代价：客户机内不能再跑 KVM 或 WSL2 |
 | 应用，omen15：电源 udev 规则匹配 `POWER_SUPPLY_TYPE=="Mains"`（cachyos `c8e575b`） | USB-C 口和无线鼠标也会上报 `POWER_SUPPLY_ONLINE`，插着电源也可能被切到电池模式 |
 | 应用，omen15：NetworkManager 保留 `CAP_KILL`，去掉 `open_by_handle_at`（secureblue `9c174b5`、`0b917dc`） | 跟随这份沙箱的来源单元。VM：在沙箱里有线 DHCP、WPA2 连接、保存配置都正常 |
@@ -381,7 +381,7 @@ OpenBSD、Tails(共 9 个)。过程/工具类记录(修的 bug、查过但没结
 
 | 设置 | 事实 | 现在 |
 | --- | --- | --- |
-| `rescue`/`emergency` 的 `SYSTEMD_SULOGIN_FORCE=1` | root 被锁定时它会跳过密码：启动失败后控制台直接给 root shell | 移除；服务器设 `systemd.enableEmergencyMode=false`。VM：数据盘缺失时 `multi-user.target` 和 sshd 仍能起来 |
+| `rescue`/`emergency` 的 `SYSTEMD_SULOGIN_FORCE=1` | root 被锁定时它会跳过密码。VM：紧急模式下只按回车就得到 root shell；设了 root 密码时会询问密码 | 移除；服务器设 `systemd.enableEmergencyMode=false`。VM：root 锁定时不再给 shell；数据盘缺失时 `multi-user.target` 和 sshd 仍能起来 |
 | journald `SystemMaxUse=64M`、`ForwardToWall=no`、`Storage=persistent`（全部主机，自 2026-09-05） | 整个 attrset 共用一个 `mkDefault`，被 nixpkgs 的 `Audit` 键压掉，三个都没生效 | 逐键 `mkDefault`。首次重启会把现有日志清到 64M |
 | oci、rpi4-switch 的 `rp_filter=1` | 生效值是 max(`all`, 接口)，而 systemd 把每个接口设成 2 | 用同一个 `conf.*` glob 设置；代理主机保持 2 |
 | conntrack `tcp_timeout_established`、`conntrack_max` | `net.netfilter.*` 在模块加载后才存在，晚于 `systemd-sysctl` | 提前加载 `nf_conntrack`。120 s 和 1800 s → 7440 s（RFC 5382 下限）：短值现在会真正生效，切断空闲的 IMAP、WebSocket、SSH 连接 |

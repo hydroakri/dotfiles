@@ -394,7 +394,7 @@ Upstream changes
 | Item | Decision / evidence |
 | --- | --- |
 | Applied, all hosts: `kernel.sysrq` 246 → 176 (cachyos `323f895`) | VM: with 246, SysRq+K and SysRq+E end the session on a TTY with autologin and `getty` opens a new, unlocked one; with 176 neither does |
-| Applied, all hosts: login fail delay on `login`, `su`, `doas` (nix-mineral `0dbe074`) | It sat on `system-login`, which no NixOS service includes |
+| Applied, all hosts: login fail delay on `login`, `su`, `doas` (nix-mineral `0dbe074`) | It sat on `system-login`, which no NixOS service includes. VM: a wrong password is refused after 4.4-4.7 s on average, 1.9-2.8 s before (`pam_unix` alone asks for 2 s) |
 | Applied, x86: `kvm-amd.nested=0`, `kvm-intel.nested=0` (secureblue `4ca4172`) | Cost: a guest can no longer run KVM or WSL2 itself |
 | Applied, omen15: power udev rules match `POWER_SUPPLY_TYPE=="Mains"` (cachyos `c8e575b`) | USB-C ports and wireless mice also report `POWER_SUPPLY_ONLINE` and could switch the machine to battery mode on AC |
 | Applied, omen15: NetworkManager keeps `CAP_KILL`, loses `open_by_handle_at` (secureblue `9c174b5`, `0b917dc`) | Follows the unit this sandbox was ported from. VM: DHCP on Ethernet, a WPA2 join and saved profiles work inside it |
@@ -411,7 +411,7 @@ Settings that did nothing, or not what they were meant to do
 
 | Setting | Fact | Now |
 | --- | --- | --- |
-| `SYSTEMD_SULOGIN_FORCE=1` on `rescue`/`emergency` | With a locked root account it skips the password: a root shell on the console after a failed boot | Removed; servers set `systemd.enableEmergencyMode=false`. VM: with the data disk missing, `multi-user.target` and sshd still come up |
+| `SYSTEMD_SULOGIN_FORCE=1` on `rescue`/`emergency` | With a locked root account it skips the password. VM: Enter alone gives a root shell in emergency mode; with a root password set it asks for it | Removed; servers set `systemd.enableEmergencyMode=false`. VM: a locked root gets no shell, and with the data disk missing `multi-user.target` and sshd still come up |
 | journald `SystemMaxUse=64M`, `ForwardToWall=no`, `Storage=persistent` (all hosts, since 2026-09-05) | One `mkDefault` around the whole attribute set lost to nixpkgs' `Audit` key; none of the three applied | `mkDefault` per key. The first restart vacuums existing logs to 64M |
 | `rp_filter=1` on oci, rpi4-switch | The effective value is max(`all`, interface), and systemd sets every interface to 2 | Set through the same `conf.*` glob; proxy hosts keep 2 |
 | conntrack `tcp_timeout_established`, `conntrack_max` | `net.netfilter.*` only exists after the module loads, later than `systemd-sysctl` | `nf_conntrack` loads early. 120 s and 1800 s → 7440 s (RFC 5382 minimum): the short values would now take effect and cut idle IMAP, WebSocket and SSH connections |
