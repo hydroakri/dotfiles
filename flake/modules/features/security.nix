@@ -36,18 +36,13 @@
       "randomize_kstack_offset=on"
       "bdev_allow_write_mounted=0"
       "erst_disable"
-      # 死代码：内核未编 CONFIG_LATENT_ENTROPY（且是 clang 编译，与 GCC 插件机制不兼容）
-      "extra_latent_entropy"
       "hash_pointers=always"
       # 通用层严格 TLB 失效（iommu=strict 不是真实参数）
       "iommu.strict=1"
-      # 编译默认是更严格的 always 档；这里降到 ptrace 档是刻意的兼容性考量
+      # 只有正在 ptrace 的进程能无视页保护写 /proc/pid/mem；树莓派内核默认是最松的 always，never 会弄坏调试器
       "proc_mem.force_override=ptrace"
-      # "lockdown=integrity" 停用：cachyos 7.3.0 内核编了 MODULE_SIG 但没有可信的模块签名密钥，lockdown 会拒绝全部模块；官方/xanmod 内核未编 lockdown，此参数无效
-      # 死代码：CONFIG_CFI 没编（即使是 clang 编译也不够，还需要这个开关）
-      "cfi=kcfi"
+      # "lockdown=integrity" 停用：nixpkgs/xanmod 内核编了 lockdown 和 MODULE_SIG，但 MODULE_SIG_KEY 为空，没有可信的模块签名密钥，会拒绝全部模块
       "init_on_alloc=1"
-      "vdso32=0"
       "debugfs=off"
       "random.trust_cpu=0"
       "random.trust_bootloader=0"
@@ -63,6 +58,9 @@
       "vsyscall=none"
       "efi=disable_early_pci_dma"
       "efi_pstore.pstore_disable=1"
+      # 关闭嵌套虚拟化，去掉 KVM 里客户机可达的一大块代码（secureblue）；客户机内再跑虚拟机/WSL2 需改回 1
+      "kvm-amd.nested=0"
+      "kvm-intel.nested=0"
     ];
     # jitterentropy_rng：基于 CPU 执行时间抖动的额外熵源模块
     # af_alg 是模块，/proc/sys/crypto/af_alg_restrict 仅在它加载后才存在；开机预加载，
@@ -71,11 +69,6 @@
       "jitterentropy_rng"
     ]
     ++ lib.optional (lib.versionAtLeast config.boot.kernelPackages.kernel.version "7.3") "af_alg";
-    # 关闭连接跟踪辅助模块，防某些 NAT/协议辅助相关攻击；proxy/router 模块已经
-    # 在用 nftables/conntrack
-    boot.extraModprobeConfig = ''
-      options nf_conntrack nf_conntrack_helper=0
-    '';
     boot.kernel.sysctl = lib.mkMerge [
       # ── 基础安全基线（所有主机）────────────────────────────────────────
       # 优先级：mkForce/mkOverride 50 > plain 100 > mkOverride 900（服务器
@@ -88,8 +81,6 @@
           "kernel.printk_devkmsg" = lib.mkOverride 950 "off";
           # when '3' can cause steam games stop working
           "kernel.yama.ptrace_scope" = lib.mkOverride 950 1;
-          # 32 位兼容模式 vsyscall 页；待验证是否影响 Steam
-          "abi.vsyscall32" = lib.mkOverride 950 0;
           # 1 = 仅禁非特权用户；服务器块覆盖为 2（完全禁止）
           "kernel.io_uring_disabled" = lib.mkOverride 950 1;
           "dev.tty.legacy_tiocsti" = lib.mkOverride 950 0;
@@ -107,8 +98,10 @@
           "net.ipv4.conf.default.log_martians" = lib.mkOverride 950 1;
           # 严格模式 (1)，这是安全的默认基线
           # (如果开启了透明代理，proxy.nix 会自动将其覆盖为松散模式 2)
+          # 生效值是 max(all, 接口)；systemd 50-default.conf 用 conf.*=2 设接口值，必须用同一个 glob key 覆盖
           "net.ipv4.conf.all.rp_filter" = lib.mkOverride 950 1;
           "net.ipv4.conf.default.rp_filter" = lib.mkOverride 950 1;
+          "net.ipv4.conf.*.rp_filter" = lib.mkOverride 950 1;
           # 禁止接受 ICMP 重定向 (防止中间人攻击篡改路由表)
           # 普通主机不需要接受重定向，除非充当路由器
           "net.ipv4.conf.*.accept_redirects" = lib.mkOverride 950 0;
@@ -137,7 +130,6 @@
           "net.ipv4.conf.all.secure_redirects" = lib.mkOverride 950 1;
           "net.ipv4.conf.default.secure_redirects" = lib.mkOverride 950 1;
           "net.ipv4.tcp_dsack" = lib.mkOverride 950 0;
-          "net.ipv4.tcp_fack" = lib.mkOverride 950 0;
           # 防止 loopback 地址通过非 loopback 接口路由（ANSSI R12）
           "net.ipv4.conf.all.route_localnet" = lib.mkOverride 950 0;
           # 拒绝源地址属于本机接口的入站包，防止反射攻击（ANSSI R12）
@@ -177,7 +169,7 @@
           "kernel.perf_cpu_time_max_percent" = lib.mkOverride 950 1;
           # 限制 perf 最大采样速率（对所有用户生效），进一步阻断计时侧信道（securix R9）
           "kernel.perf_event_max_sample_rate" = lib.mkOverride 950 1;
-          # kernel.sysrq 已在 core.nix 设为 246（仅启用安全子集，非全量），不再重复定义
+          # kernel.sysrq 在 core.nix（176：仅 sync/remount-ro/reboot），不再重复定义
           # Core dump 文件名带 PID，防止竞态覆盖攻击
           "kernel.core_uses_pid" = lib.mkOverride 950 1;
           # 禁止程序使用内存最低的 64KB 地址 (防止 NULL 指针解引用攻击)
@@ -254,21 +246,13 @@
       DumpCore = false;
       DefaultTimeoutStopSec = "10s";
     };
-    # systemd.user.settings.Manager = {
-    #   DefaultLimitNOFILE = "1024:1048576";
-    #   DumpCore = false;
-    #   DefaultTimeoutStopSec = "10s";
-    # };
     # systemd-pstore 没有对应的 NixOS 选项包装，直接写配置文件；关闭跨重启崩溃
     # 信息持久化（EFI pstore/ACPI ERST），与已有的 "erst_disable" 内核参数呼应
     environment.etc."systemd/pstore.conf.d/hardening.conf".text = ''
       [PStore]
       Storage=none
     '';
-    # rescue/emergency 模式强制要求 root 密码，而不是直接掉进未认证的 root
-    # shell（Kicksecure）；物理接触已经约等于沦陷，但改动成本几乎为零
-    systemd.services.rescue.serviceConfig.Environment = "SYSTEMD_SULOGIN_FORCE=1";
-    systemd.services.emergency.serviceConfig.Environment = "SYSTEMD_SULOGIN_FORCE=1";
+    # 不要设 SYSTEMD_SULOGIN_FORCE=1：它在 root 被锁定时跳过密码直接给 root shell
     # 核心系统服务内存 cgroup 保底，防止内存压力下被过度压缩（grapheneos-infra；
     # 未用 systemd-oomd，这里纯粹是内存 cgroup 权重，不依赖 oomd）
     systemd.slices."-".sliceConfig = {
@@ -373,7 +357,7 @@
       lib.mkIf (config.services.displayManager.enable && config.networking.networkmanager.enable)
         {
           # 26.11's NM module sets CAP_CHOWN here; keep the denylist form.
-          CapabilityBoundingSet = lib.mkForce "~CAP_AUDIT_WRITE CAP_BPF CAP_DAC_OVERRIDE CAP_KILL CAP_SYS_CHROOT CAP_SYS_MODULE";
+          CapabilityBoundingSet = lib.mkForce "~CAP_AUDIT_WRITE CAP_BPF CAP_DAC_OVERRIDE CAP_SYS_CHROOT CAP_SYS_MODULE";
           DeviceAllow = "/dev/net/tun";
           DevicePolicy = "closed";
           # NM 需要能连 /run/dbus/
@@ -399,7 +383,7 @@
           SystemCallFilter = [
             "@system-service @privileged"
             "~@clock @module @mount @obsolete @swap @reboot @raw-io @module"
-            "~@resources @memlock @aio @keyring"
+            "~@resources @memlock @aio @keyring open_by_handle_at"
           ];
           UMask = "0077";
           KillMode = "control-group";
@@ -430,17 +414,24 @@
           interactive = true;
         };
       };
-      services = {
-        doas.u2fAuth = lib.mkDefault (config.modules.security.u2fMappings != "");
-        login.u2fAuth = lib.mkDefault (config.modules.security.u2fMappings != "");
+      services = lib.mkMerge [
+        # 密码输错后等 4s。ly 和 noctalia 锁屏都走 login；NixOS 上没有服务 include system-login
+        (lib.genAttrs [ "login" "su" "doas" ] (_: {
+          failDelay = {
+            enable = lib.mkDefault true;
+            delay = lib.mkDefault 4000000;
+          };
+        }))
+        {
+          doas.u2fAuth = lib.mkDefault (config.modules.security.u2fMappings != "");
+          login.u2fAuth = lib.mkDefault (config.modules.security.u2fMappings != "");
 
-        system-login.failDelay.enable = lib.mkDefault true;
-        system-login.failDelay.delay = lib.mkDefault 4000000;
-        # yescrypt 下 rounds 就是 cost factor(1-11),65536 会让 crypt_gensalt 报错
-        # invalid argument,详见 docs/known-breaking-settings.md
-        passwd.rules.password.unix.settings.rounds = lib.mkDefault 8;
-        su.requireWheel = lib.mkDefault true;
-      };
+          # yescrypt 下 rounds 就是 cost factor(1-11),65536 会让 crypt_gensalt 报错
+          # invalid argument,详见 docs/known-breaking-settings.md
+          passwd.rules.password.unix.settings.rounds = lib.mkDefault 8;
+          su.requireWheel = lib.mkDefault true;
+        }
+      ];
     };
     # plug u2f device & use `pamu2fcfg -n`, then set modules.security.u2fMappings in your host config
     environment.etc."u2f_mappings" = lib.mkIf (config.modules.security.u2fMappings != "") {
