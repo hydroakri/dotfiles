@@ -17,6 +17,7 @@
     ../../modules/server.nix
 
     ./stalwart.nix
+    ./state-backup.nix
 
     # Feature modules
     ../../modules/features/performance.nix
