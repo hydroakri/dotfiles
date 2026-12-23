@@ -23,7 +23,6 @@ in
   config = {
     boot.kernelParams = [
       # performance
-      "lru_gen_enabled=1"
       "zswap.enabled=0"
       "transparent_hugepage=madvise"
       "rcupdate.rcu_normal_after_boot=1"
@@ -49,7 +48,6 @@ in
       # Network (common)
       "net.core.default_qdisc" = lib.mkOverride 950 "cake";
       "net.ipv4.tcp_congestion_control" = lib.mkOverride 950 "bbr";
-      "net.ipv4.tcp_low_latency" = lib.mkOverride 950 1;
       # mkOverride 900: intentionally overrides security.nix's mkOverride 950
       # (TCP timestamps traded for performance here).
       "net.ipv4.tcp_timestamps" = lib.mkOverride 900 1;
@@ -73,12 +71,12 @@ in
       "net.ipv4.tcp_keepalive_probes" = lib.mkOverride 950 6;
       "net.ipv4.tcp_mtu_probing" = lib.mkOverride 950 1;
       "net.ipv4.tcp_sack" = lib.mkOverride 950 1;
-      "net.ipv4.tcp_adv_win_scale" = lib.mkDefault (-2);
       "net.ipv4.tcp_notsent_lowat" = lib.mkDefault 16384;
       # 内存压力下主动收缩接收窗口而非仅停止增长；新内核选项(6.x+)，无明显下行
       "net.ipv4.tcp_shrink_window" = lib.mkDefault 1;
       "net.netfilter.nf_conntrack_max" = lib.mkOverride 950 1048576;
-      "net.netfilter.nf_conntrack_tcp_timeout_established" = lib.mkOverride 950 120;
+      # RFC 5382 REQ-5 下限（2h4min）；更短会让空闲长连接（IMAP IDLE、WebSocket、SSH）的入站包被防火墙丢弃
+      "net.netfilter.nf_conntrack_tcp_timeout_established" = lib.mkOverride 950 7440;
 
       # VM (common)
       "vm.swappiness" = lib.mkDefault 180;
@@ -102,6 +100,8 @@ in
       # CachyOS 默认值
       "fs.file-max" = lib.mkDefault 2097152;
     };
+    # 开机预加载：net.netfilter.* 在模块加载后才存在，防火墙加载它时 systemd-sysctl 已经跑完，上面两条会被静默跳过
+    boot.kernelModules = [ "nf_conntrack" ];
     services.udev.extraRules = ''
       # NVMe SSD: 自带多队列，不需要软件调度器（CachyOS）
       ACTION=="add|change", KERNEL=="nvme[0-9]*", ENV{DEVTYPE}=="disk", ATTR{queue/scheduler}="none"
@@ -125,10 +125,6 @@ in
 
       # Prevent bumb noise
       DEVPATH=="/devices/virtual/misc/cpu_dma_latency", OWNER="root", GROUP="audio", MODE="0660"
-
-      # HDD Performance Tuning to rotational disks.
-      ACTION=="add|change", KERNEL=="sd[a-z]", ATTR{queue/rotational}=="1", \
-      ATTRS{id/bus}=="ata", RUN+="${pkgs.hdparm}/bin/hdparm -B 254 -S 0 /dev/%k"
 
       # When used with ZRAM, it is better to prefer page out only anonymous pages
       ACTION=="change", KERNEL=="zram0", ATTR{initstate}=="1", RUN+="${zswapDisable}"
@@ -182,8 +178,10 @@ in
         };
       };
     };
-    hardware.ksm.enable = lib.mkDefault true;
-    services.fwupd.enable = lib.mkDefault true;
+    # KSM 只合并 madvise(MADV_MERGEABLE) 的内存，QEMU 之外没有程序用；去重本身是跨客户机侧信道
+    hardware.ksm.enable = lib.mkDefault config.virtualisation.libvirtd.enable;
+    # LVFS 固件只面向 x86 整机；云主机和树莓派没有可更新的设备
+    services.fwupd.enable = lib.mkDefault pkgs.stdenv.hostPlatform.isx86_64;
     services.fstrim = {
       enable = lib.mkDefault true;
       interval = lib.mkDefault "daily";
@@ -214,10 +212,11 @@ in
       package = pkgs.ananicy-cpp;
       rulesProvider = pkgs.ananicy-rules-cachyos;
     };
-    services.journald.settings.Journal = lib.mkDefault {
-      SystemMaxUse = "64M";
-      ForwardToWall = false;
-      Storage = "persistent";
+    # 逐键 mkDefault：整个 attrset 用一个 mkDefault 时，任何模块以普通优先级写了其中一个键，其余键全部丢失
+    services.journald.settings.Journal = {
+      SystemMaxUse = lib.mkDefault "64M";
+      ForwardToWall = lib.mkDefault false;
+      Storage = lib.mkDefault "persistent";
     };
     # tcp_fastopen_key 不轮换的话内核会在启动时生成一个固定 key 一直用下去
     systemd.services."tcp-fastopen-rotate-key" = {
@@ -237,8 +236,5 @@ in
         RandomizedDelaySec = "1h";
       };
     };
-    environment.systemPackages = [
-      pkgs.hdparm # udev rules require hdparm
-    ];
   };
 }

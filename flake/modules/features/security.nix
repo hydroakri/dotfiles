@@ -244,7 +244,8 @@
     systemd.settings.Manager = {
       DefaultLimitNOFILE = "2048:2097152";
       DumpCore = false;
-      DefaultTimeoutStopSec = "10s";
+      # 只在桌面缩短；服务器上的数据库/邮件服务需要默认 90s 完成落盘，超时会被 SIGKILL
+      DefaultTimeoutStopSec = lib.mkIf config.services.displayManager.enable "10s";
     };
     # systemd-pstore 没有对应的 NixOS 选项包装，直接写配置文件；关闭跨重启崩溃
     # 信息持久化（EFI pstore/ACPI ERST），与已有的 "erst_disable" 内核参数呼应
@@ -444,7 +445,7 @@
     # add sk: `ssh-add -K`
     # get public key from sk: `ssh-keygen -K`
     # set password: `ssh-keygen -p -f <file name>`
-    services.pcscd.enable = lib.mkDefault true;
+    services.pcscd.enable = lib.mkDefault config.services.displayManager.enable;
 
     services.openssh = {
       enable = lib.mkDefault true;
