@@ -12,16 +12,17 @@
       bravePolicy = pkgs.writeText "castration.json" (
         builtins.toJSON {
           # ======= 1. Shields (护盾 - 对应 PG 清单第一部分) =======
-          "DefaultBraveAdblockSetting" = 2; # Trackers & ads: Aggressive
+          "DefaultBraveAdblockSetting" = 2; # Trackers & ads: 拦截（策略没有 Aggressive 档，要在设置页里选）
           "DefaultBraveHttpsUpgradeSetting" = 2; # Upgrade connections: Strict
-          "DefaultBraveFingerprintingV2Setting" = 2; # Block fingerprinting: Strict
+          "DefaultBraveFingerprintingV2Setting" = 3; # Block fingerprinting: 只接受 1（关）和 3（标准），其他值整条策略被忽略
           "BlockThirdPartyCookies" = true; # Block third-party cookies
           "DefaultBraveReferrersSetting" = 2; # 引荐来源保护
           "BraveDebouncingEnabled" = true; # 自动跳过中间追踪链接
           "BraveGlobalPrivacyControlEnabled" = true; # 开启 GPC (Global Privacy Control)
 
           # ======= 2. 隐私与安全 (对应 PG 清单第二部分) =======
-          "DefaultJavaScriptOptimizersSetting" = 2; # Don’t allow JS optimizer compilers
+          # Don’t allow JS optimizer compilers：重 JS 的网页会变慢，放行的站点写进 JavaScriptOptimizerAllowedForSites
+          "DefaultJavaScriptOptimizerSetting" = 2;
           "WebRtcIPHandling" = "disable_non_proxied_udp"; # WebRTC IP Policy: Disable non-proxied UDP
           "BraveDeAmpEnabled" = true; # Auto-redirect AMP pages
           "BraveTrackingQueryParametersFilteringEnabled" = true; # Auto-redirect tracking URLs
@@ -34,6 +35,9 @@
           "BraveWalletDisabled" = true; # 禁用所有 Web3 (Extensions no fallback)
           "TorDisabled" = true; # 禁用内置 Tor
           "BraveAIChatEnabled" = false; # 禁用 Leo AI
+          "BraveLocalAIEnabled" = false; # 本地 AI（历史记录语义搜索等），默认开启且会下载模型
+          "PsstEnabled" = false; # 替你改第三方网站隐私设置的工具
+          "EmailAliasesEnabled" = false;
           "BraveTalkDisabled" = true; # 禁用视频会议
           "BraveNewsDisabled" = true; # 禁用新闻流
           "BravePlaylistEnabled" = false; # 禁用播放列表
@@ -54,7 +58,6 @@
           # ======= 5. 系统与搜索 (对应 PG 清单最后部分) =======
           "SearchSuggestEnabled" = false; # Uncheck search suggestions
           "BackgroundModeEnabled" = false; # Uncheck background apps
-          "SafeBrowsingExtendedReportingEnabled" = false;
           "SpellCheckServiceEnabled" = false;
           "EnableMediaRouter" = false; # 彻底禁用 Chromecast 相关的 Media Router
           "PasswordManagerEnabled" = false; # 完全禁用密码管理器（含保存提示）
@@ -92,9 +95,8 @@
       '';
     in
     {
-      boot.kernelModules = [
-        "uinput" # virtual input device, required by kloak
-      ];
+      # virtual input device, required by kloak
+      boot.kernelModules = lib.optional config.i18n.inputMethod.enable "uinput";
 
       # IPv6 隐私扩展：生成随机临时地址，保护本机真实 MAC 地址不被追踪
       # "default" 已是 nixpkgs 自带默认值，显式写出防止未来改默认值，或宿主关闭
