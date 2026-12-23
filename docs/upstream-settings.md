@@ -408,7 +408,6 @@ Upstream changes
 | Item | Decision / evidence |
 | --- | --- |
 | Applied, all hosts: login fail delay on `login`, `su`, `doas` (nix-mineral `0dbe074`) | It sat on `system-login`, which no NixOS service includes. VM: a wrong password is refused after 4.4-4.7 s on average, 1.9-2.8 s before (`pam_unix` alone asks for 2 s) |
-| Applied, x86: `kvm-amd.nested=0`, `kvm-intel.nested=0` (secureblue `4ca4172`) | Cost: a guest can no longer run KVM or WSL2 itself |
 | Applied, all hosts: `systemd.ssh_auto=no` (secureblue `3504d3a`) | `systemd-ssh-generator` starts sshd on a local socket and, in a VM, on vsock; neither passes the firewall. Logins there show the address `UNKNOWN`, which fail2ban cannot ban. VM: the local socket is gone and login on port 22 still works; vsock was not tested |
 | Applied, omen15: power udev rules match `POWER_SUPPLY_TYPE=="Mains"` (cachyos `c8e575b`) | USB-C ports and wireless mice also report `POWER_SUPPLY_ONLINE` and could switch the machine to battery mode on AC |
 | Applied, omen15: the sound card checks the adapter when it appears (cachyos `20-audio-pm.rules`) | At boot the adapter can come first, and its event has then passed. VM, adapter first, on AC: `power_save` stayed 1, now 0. Which one comes first on omen15 is not known |
@@ -418,6 +417,7 @@ Upstream changes
 | Removed: ananicy-cpp | VM, nice value of a game without its own rule / a compile job / an app started by niri: −4 / −4 / −12 with ananicy, −10 / 0 / 0 without. Children inherit nice, and GameMode only renices from 0. CPU share of that game against a busy app started by niri: 35.7 % → 62.2 % under `scx_lavd`, 14.5 % → 90.1 % under the kernel's own scheduler. CachyOS advises against running both |
 | Applied, desktops: `nix.daemonCPUSchedPolicy="idle"` (nixpkgs option) | VM, CPU share that two builds take from two busy processes in the user session: 49.8 % → 33.7 % under `scx_lavd`. Under the kernel's own scheduler still 47.0 %, because the policy only ranks tasks inside one cgroup and builds run in `system.slice`; an idle top-level slice would give 0.3 % |
 | Not applied: `kernel.sysrq` 176 (cachyos `323f895`, 12-19) | Leaves only S, U and B of REISUB; R needs bit 4, E and I need bit 64, so 246 stays. Cost, VM: on a TTY with autologin, SysRq+K or SysRq+E ends the session and `getty` opens a new, unlocked one |
+| Not applied: `kvm-amd.nested=0`, `kvm-intel.nested=0` (secureblue `4ca4172`, 10-01) | A guest could no longer run KVM, WSL2, Hyper-V or VBS itself; omen15 keeps that possible |
 | Kept: `bdev_allow_write_mounted=0` (Kicksecure dropped it in `1a71a3e`) | Their reason: online resize of a mounted filesystem fails. Boot once without it for such work |
 | Not applied: `CAP_DAC_READ_SEARCH` for NetworkManager (secureblue `0b917dc`) | Reads the certificates of imported OpenVPN profiles; no VPN plugin is installed. The `open_by_handle_at` filter of that commit only offsets this capability |
 | Not applied: `vm.mmap_rnd_bits=30` (secureblue `340af97`) | Only for a game whose anti-cheat fails with 32 |

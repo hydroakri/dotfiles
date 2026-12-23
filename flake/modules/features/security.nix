@@ -60,9 +60,6 @@
       "vsyscall=none"
       "efi=disable_early_pci_dma"
       "efi_pstore.pstore_disable=1"
-      # 关闭嵌套虚拟化，去掉 KVM 里客户机可达的一大块代码（secureblue）；客户机内再跑虚拟机/WSL2 需改回 1
-      "kvm-amd.nested=0"
-      "kvm-intel.nested=0"
     ];
     # jitterentropy_rng：基于 CPU 执行时间抖动的额外熵源模块
     # af_alg 是模块，/proc/sys/crypto/af_alg_restrict 仅在它加载后才存在；开机预加载，

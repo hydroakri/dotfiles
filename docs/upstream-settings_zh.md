@@ -376,7 +376,6 @@ OpenBSD、Tails(共 9 个)。过程/工具类记录(修的 bug、查过但没结
 | 项 | 决定 / 依据 |
 | --- | --- |
 | 应用，全部主机：`login`、`su`、`doas` 的密码错误延迟（nix-mineral `0dbe074`） | 原先挂在 `system-login` 上，NixOS 没有服务 include 它。VM：输错密码后平均 4.4–4.7 s 才被拒绝，之前是 1.9–2.8 s（`pam_unix` 自己要求 2 s） |
-| 应用，x86：`kvm-amd.nested=0`、`kvm-intel.nested=0`（secureblue `4ca4172`） | 代价：客户机内不能再跑 KVM 或 WSL2 |
 | 应用，全部主机：`systemd.ssh_auto=no`（secureblue `3504d3a`） | `systemd-ssh-generator` 会在本地 socket 上再开一个 sshd，在虚拟机里还会开在 vsock 上，都不经过防火墙。从那里登录时地址是 `UNKNOWN`，fail2ban 封不了。VM：本地 socket 没有了，22 端口照常登录；vsock 没测 |
 | 应用，omen15：电源 udev 规则匹配 `POWER_SUPPLY_TYPE=="Mains"`（cachyos `c8e575b`） | USB-C 口和无线鼠标也会上报 `POWER_SUPPLY_ONLINE`，插着电源也可能被切到电池模式 |
 | 应用，omen15：声卡出现时再查一次电源适配器（cachyos `20-audio-pm.rules`） | 开机时适配器可能先出现，它的事件那时已经过去了。VM，适配器先出现、插着电源：`power_save` 原先停在 1，现在是 0。omen15 上谁先出现还不知道 |
@@ -386,6 +385,7 @@ OpenBSD、Tails(共 9 个)。过程/工具类记录(修的 bug、查过但没结
 | 移除：ananicy-cpp | VM，nice 值依次为“没有专属规则的游戏 / 编译任务 / niri 直接启动的应用”：有 ananicy 时 −4 / −4 / −12，没有时 −10 / 0 / 0。子进程继承 nice，而 GameMode 只从 0 开始调。该游戏与 niri 启动的满载应用抢 CPU 时分到的份额：`scx_lavd` 下 35.7 % → 62.2 %，内核自带调度器下 14.5 % → 90.1 %。CachyOS 也不建议两者同时用 |
 | 采用，桌面：`nix.daemonCPUSchedPolicy="idle"`（nixpkgs 选项） | VM，两个构建与用户会话里两个满载进程抢 CPU 时构建拿走的份额：`scx_lavd` 下 49.8 % → 33.7 %。内核自带调度器下仍有 47.0 %：这个策略只在同一个 cgroup 内排序，而构建在 `system.slice` 里；单独放进一个 idle 的顶层 slice 会降到 0.3 % |
 | 不采纳：`kernel.sysrq` 176（cachyos `323f895`，12-19） | REISUB 只剩 S、U、B：R 要 4 这一位，E 和 I 要 64 这一位，所以保持 246。代价，VM：在自动登录的 TTY 上按 SysRq+K 或 SysRq+E 会结束会话，`getty` 随即打开一个新的、未锁定的会话 |
+| 不采纳：`kvm-amd.nested=0`、`kvm-intel.nested=0`（secureblue `4ca4172`，10-01） | 客户机内就不能再跑 KVM、WSL2、Hyper-V 和 VBS；omen15 上保留这个能力 |
 | 保留：`bdev_allow_write_mounted=0`（Kicksecure 在 `1a71a3e` 去掉） | 对方理由：已挂载文件系统无法在线扩容。需要时去掉该参数启动一次 |
 | 不采纳：给 NetworkManager 的 `CAP_DAC_READ_SEARCH`（secureblue `0b917dc`） | 用来读导入的 OpenVPN 配置里的证书；这里没装任何 VPN 插件。那个提交里的 `open_by_handle_at` 过滤只是用来抵消这个 capability |
 | 不采纳：`vm.mmap_rnd_bits=30`（secureblue `340af97`） | 只在某个游戏的反作弊不接受 32 时才需要 |
