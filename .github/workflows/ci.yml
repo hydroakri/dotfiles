@@ -153,10 +153,6 @@ jobs:
           cache: cachix
           token: ${{ secrets.ATTIC_TOKEN }}
 
-      - name: Setup LanTian Cache
-        run: |
-          printf '\nextra-substituters = https://cache.lantian.pub/lantian\nextra-trusted-public-keys = lantian:WVGO7vsRMSEN+h7Lp7kv6SAmrkEXgUGbbXm7jMDjBuQ=\n' >> ~/.config/nix/nix.conf
-
       - name: Build System (${{ matrix.name }})
         working-directory: ./flake
         run: |
@@ -187,10 +183,6 @@ jobs:
           endpoint: https://cache.hydroakri.cc
           cache: cachix
           token: ${{ secrets.ATTIC_TOKEN }}
-
-      - name: Setup LanTian Cache
-        run: |
-          printf '\nextra-substituters = https://cache.lantian.pub/lantian\nextra-trusted-public-keys = lantian:WVGO7vsRMSEN+h7Lp7kv6SAmrkEXgUGbbXm7jMDjBuQ=\n' >> ~/.config/nix/nix.conf
 
       - name: Build Home Manager activation package
         working-directory: ./dot_config/home-manager

@@ -9,9 +9,6 @@
 {
   networking.hostName = "omen15";
   nixpkgs.hostPlatform = "x86_64-linux";
-  nixpkgs.overlays = [
-    inputs.nix-cachyos-kernel.overlays.pinned
-  ];
   imports = [
     # Hardware configuration
     ./disko.nix
@@ -58,11 +55,9 @@
     core = {
       extraSubstituters = [
         "https://cache.hydroakri.cc/cachix"
-        "https://cache.lantian.pub/lantian"
       ];
       extraTrustedPublicKeys = [
         "cachix:RTT3Lx/HwP7OQwsaF6HpidQZvmpbu6xxa/Bc9CCp8zI="
-        "lantian:WVGO7vsRMSEN+h7Lp7kv6SAmrkEXgUGbbXm7jMDjBuQ="
       ];
     };
     security = {
@@ -149,7 +144,6 @@
 
   boot = {
     kernelPackages = pkgs.linuxPackages_xanmod_stable;
-    # kernelPackages = pkgs.cachyosKernels.linuxPackages-cachyos-bore-lto-x86_64-v3;
     kernelParams = [ "amd_pstate=active" ];
     kernelModules = [ "kvm-amd" ];
     initrd.kernelModules = [ "amdgpu" ];

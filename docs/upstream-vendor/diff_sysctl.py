@@ -8,9 +8,9 @@ this repo). udev rules and modprobe.d stay a manual diff (rule syntax, not
 a settings table); Kconfig-based sources (Pop!_OS, hardened-kernel, ...)
 aren't diffable as flat files at all and aren't pursued at all here — any
 finding would mean maintaining kernel patches/config overrides, not a
-one-line Nix change, and this repo already builds its own CachyOS kernel
-rather than any of these distros' kernel, so the payoff doesn't justify
-that maintenance burden. See "Kernel Kconfig" in docs/upstream-settings.md.
+one-line Nix change, and this repo runs stock nixpkgs kernels rather than
+any of these distros' kernel, so the payoff doesn't justify that
+maintenance burden. See "Kernel Kconfig" in docs/upstream-settings.md.
 """
 from __future__ import annotations
 

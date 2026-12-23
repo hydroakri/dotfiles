@@ -43,10 +43,6 @@ jobs:
           cache: cachix
           token: ${{ secrets.ATTIC_TOKEN }}
 
-      - name: Setup LanTian Cache
-        run: |
-          printf '\nextra-substituters = https://cache.lantian.pub/lantian\nextra-trusted-public-keys = lantian:WVGO7vsRMSEN+h7Lp7kv6SAmrkEXgUGbbXm7jMDjBuQ=\n' >> ~/.config/nix/nix.conf
-
       - name: Update lock and build activation package before PR
         id: update_lock
         env:
