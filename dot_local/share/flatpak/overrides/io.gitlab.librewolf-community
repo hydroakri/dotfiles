@@ -1,13 +1,5 @@
 [Context]
-filesystems=!/nix/store;!xdg-run/portal;!/home/hydroakri/.icons;!xdg-config/gtk-4.0;!/home/hydroakri/.local/share/fonts;!/run/current-system/sw/share/X11/fonts;
+filesystems=!/nix/store;!/home/hydroakri/.icons;!xdg-config/gtk-4.0;!/home/hydroakri/.local/share/fonts;!/run/current-system/sw/share/X11/fonts;
 
 [Session Bus Policy]
-org.freedesktop.portal.OpenURI=none
 org.kde.plasma.browser.integration=talk
-org.freedesktop.portal.Desktop=none
-org.freedesktop.portal.Secret=none
-
-[System Bus Policy]
-org.freedesktop.portal.OpenURI=none
-org.freedesktop.portal.Desktop=none
-org.freedesktop.portal.Secret=none
