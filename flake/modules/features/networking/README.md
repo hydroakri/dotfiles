@@ -226,7 +226,7 @@
 | 项 | 事实 |
 |---|---|
 | 开关 | `modules.networking.sqm.enable`，`core.nix` 导入，默认关闭。 |
-| 触发 | NetworkManager dispatcher 脚本 `gaming-sqm`，接口 `up` 时运行；只对 NetworkManager 管理的接口生效。 |
+| 触发 | 每个接口一个 oneshot unit（`sqm-wan`、`sqm-lan`），绑定到接口的 `.device`：不管接口由谁管理都会运行，USB 网卡重新插上后再运行一次；停止 unit 即撤掉 qdisc。 |
 | WAN（上传） | `wanInterface` 上 CAKE：`diffserv4 triple-isolate wash ack-filter nat`。 |
 | LAN（下载） | `lanInterface` 上 CAKE：`besteffort triple-isolate wash nat`；`lanInterface == wanInterface` 时（如单网卡 Wi-Fi）只应用 WAN 一侧。 |
 | 网卡卸载 | 目标接口关闭 GRO/GSO/TSO/LRO；`wl*` 接口仅关闭 GRO。 |
@@ -262,7 +262,7 @@
 | 项 | 事实 |
 |---|---|
 | 开关 | `modules.networking.sysfsTuning.enable`，`core.nix` 导入，默认关闭。 |
-| 行为 | 经 `boot.kernel.sysfs` 写 `rx-0/rps_cpus` 与 `tx-0/xps_cpus`，值为十六进制 CPU 掩码；字段为 `null` 时不写；多队列设备的其余队列不受影响。 |
+| 行为 | udev 规则在接口 `add`/`move`（改名）事件里写 `rx-0/rps_cpus` 与 `tx-0/xps_cpus`，值为十六进制 CPU 掩码；USB 网卡重插后会重新写。字段为 `null` 时不写；多队列设备的其余队列不受影响。 |
 | 辅助 | `discover.sh` 在目标机上扫描接口，输出 `modules.networking.sysfsTuning`/`modules.networking.sqm` 建议片段。 |
 
 # warp (`warp.nix`)

@@ -83,11 +83,6 @@
       amdgpuBusId = "PCI:7@0:0:0";
       nvidiaBusId = "PCI:1@0:0:0";
     };
-    networking.sqm = {
-      enable = true;
-      wanInterface = "wlo1";
-      lanInterface = "wlo1";
-    };
     networking.sysfsTuning = {
       enable = true;
       interfaces = {

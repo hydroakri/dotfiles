@@ -28,26 +28,21 @@
   };
 
   config = lib.mkIf config.modules.networking.sysfsTuning.enable {
-    boot.kernel.sysfs =
+    # udev, not boot.kernel.sysfs: a USB NIC may enumerate after the boot-time write and loses the masks on re-plug.
+    # "move" is the rename event: at "add" a renamed NIC still carries its kernel name.
+    services.udev.extraRules =
       let
-        tuneIface =
-          iface: tunings:
-          let
-            rx =
-              if tunings.rps_cpus != null then
-                lib.setAttrByPath [ "class" "net" iface "queues" "rx-0" "rps_cpus" ] tunings.rps_cpus
-              else
-                { };
-            tx =
-              if tunings.xps_cpus != null then
-                lib.setAttrByPath [ "class" "net" iface "queues" "tx-0" "xps_cpus" ] tunings.xps_cpus
-              else
-                { };
-          in
-          lib.recursiveUpdate rx tx;
+        setQueue =
+          iface: attr: value:
+          lib.optionalString (value != null) ''
+            ACTION=="add|move", SUBSYSTEM=="net", KERNEL=="${iface}", ATTR{queues/${attr}}="${value}"
+          '';
       in
-      lib.foldr lib.recursiveUpdate { } (
-        lib.mapAttrsToList tuneIface config.modules.networking.sysfsTuning.interfaces
+      lib.concatStrings (
+        lib.mapAttrsToList (
+          iface: tunings:
+          setQueue iface "rx-0/rps_cpus" tunings.rps_cpus + setQueue iface "tx-0/xps_cpus" tunings.xps_cpus
+        ) config.modules.networking.sysfsTuning.interfaces
       );
   };
 }

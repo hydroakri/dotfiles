@@ -2,40 +2,51 @@
   config,
   pkgs,
   lib,
+  utils,
   ...
 }:
 
 let
   cfg = config.modules.networking.sqm;
 
-  # Body of one per-interface `if` block, indented to sit inside it.
-  applyCake =
+  # One unit per interface, bound to its device unit: it runs whoever manages the interface
+  # (NetworkManager, dhcpcd, scripted networking) and again when a USB NIC is re-plugged.
+  mkCake =
     {
-      comment,
-      cakeArgs,
-      bandwidth,
+      iface,
       label,
-      side,
+      bandwidth,
+      flags,
     }:
-    lib.concatMapStringsSep "\n" (l: "    " + l) (
-      lib.splitString "\n" (
-        lib.removeSuffix "\n" ''
-          # ${comment}
-          if [[ "$IFACE" == wl* ]]; then
-              # Wi-Fi 特定优化
-              $ETHTOOL -K "$IFACE" gro off || true
-          else
-              # 以太网优化
-              $ETHTOOL -K "$IFACE" gro off gso off tso off lro off || true
-          fi
-          $TC qdisc del dev "$IFACE" root 2>/dev/null || true
-          CAKE_ARGS="${cakeArgs}"
-          ${lib.optionalString (bandwidth != null) "CAKE_ARGS=\"bandwidth ${bandwidth} $CAKE_ARGS\""}
-          $TC qdisc add dev "$IFACE" root cake $CAKE_ARGS
-          $LOGGER -t gaming-sqm "Applied ${label} CAKE policy to $IFACE (via ${side})"
-        ''
-      )
-    );
+    let
+      device = "sys-subsystem-net-devices-${utils.escapeSystemdPath iface}.device";
+      # 关闭网卡卸载；Wi-Fi 只有 GRO 可关
+      offloads = if lib.hasPrefix "wl" iface then "gro off" else "gro off gso off tso off lro off";
+      cakeArgs =
+        lib.optional (bandwidth != null) "bandwidth ${bandwidth}"
+        ++ [ flags ]
+        ++ lib.optional (cfg.overhead > 0) "overhead ${toString cfg.overhead}"
+        ++ [ "nat" ];
+    in
+    {
+      description = "CAKE ${label} shaping on ${iface}";
+      wantedBy = [ device ];
+      bindsTo = [ device ];
+      after = [ device ];
+      path = [
+        pkgs.ethtool
+        pkgs.iproute2
+      ];
+      serviceConfig = {
+        Type = "oneshot";
+        RemainAfterExit = true;
+      };
+      script = ''
+        ethtool -K ${iface} ${offloads} || true
+        tc qdisc replace dev ${iface} root cake ${lib.concatStringsSep " " cakeArgs}
+      '';
+      preStop = "tc qdisc del dev ${iface} root || true";
+    };
 in
 {
   options.modules.networking.sqm = {
@@ -75,48 +86,19 @@ in
       pkgs.iproute2
     ];
 
-    networking.networkmanager.dispatcherScripts = [
-      {
-        source = pkgs.writeShellScript "gaming-sqm" ''
-          # 显式引用 Nix 路径，避免环境变量丢失
-          ETHTOOL="${pkgs.ethtool}/bin/ethtool"
-          TC="${pkgs.iproute2}/bin/tc"
-          LOGGER="${pkgs.util-linux}/bin/logger"
-
-          IFACE="$1"
-          ACTION="$2"
-
-          # 只在接口启动时运行
-          [ "$ACTION" != "up" ] && exit 0
-
-          # 简单的日志记录，方便用 journalctl -u NetworkManager 查看
-          $LOGGER -t gaming-sqm "Configuring gaming network stack for $IFACE..."
-
-          # 构建参数字符串
-          OVERHEAD_ARG=""
-          [ ${toString cfg.overhead} -gt 0 ] && OVERHEAD_ARG="overhead ${toString cfg.overhead}"
-
-          if [ "$IFACE" = "${cfg.wanInterface}" ]; then
-          ${applyCake {
-            comment = "上传优化 (流向外网)";
-            cakeArgs = "diffserv4 triple-isolate wash ack-filter $OVERHEAD_ARG nat";
-            bandwidth = cfg.uploadBandwidth;
-            label = "UPLOAD";
-            side = "WAN";
-          }}
-          fi
-
-          if [ "$IFACE" = "${cfg.lanInterface}" ] && [ "${cfg.lanInterface}" != "${cfg.wanInterface}" ]; then
-          ${applyCake {
-            comment = "下载优化 (流向内网)";
-            cakeArgs = "besteffort triple-isolate wash $OVERHEAD_ARG nat";
-            bandwidth = cfg.downloadBandwidth;
-            label = "DOWNLOAD";
-            side = "LAN";
-          }}
-          fi
-        '';
-      }
-    ];
+    systemd.services = {
+      sqm-wan = mkCake {
+        iface = cfg.wanInterface;
+        label = "upload";
+        bandwidth = cfg.uploadBandwidth;
+        flags = "diffserv4 triple-isolate wash ack-filter";
+      };
+      sqm-lan = lib.mkIf (cfg.lanInterface != cfg.wanInterface) (mkCake {
+        iface = cfg.lanInterface;
+        label = "download";
+        bandwidth = cfg.downloadBandwidth;
+        flags = "besteffort triple-isolate wash";
+      });
+    };
   };
 }
