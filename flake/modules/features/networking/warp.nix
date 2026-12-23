@@ -14,7 +14,11 @@
   };
 
   config = lib.mkIf config.modules.warp.enable {
-    services.cloudflare-warp.enable = true;
+    services.cloudflare-warp = {
+      enable = true;
+      # UDP 2408 is the port on Cloudflare's side; the client only opens outbound connections.
+      openFirewall = lib.mkDefault false;
+    };
     # sops-nix places secrets as symlinks; warp-svc opens its MDM policy file
     # with O_NOFOLLOW, so a symlinked mdm.xml fails with ELOOP and the client
     # never registers. Copy the secret into a real file before each start.

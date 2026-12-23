@@ -12,7 +12,7 @@
   options.modules.proxy = {
     enable = lib.mkEnableOption "Enable customized proxy stack (Sing-box)";
 
-    # dnscrypt-proxy 在 core.nix 常驻配置，这里没有相应选项。
+    # dnscrypt-proxy 在 core.nix 配置，这里没有相应选项；singbox.dns 会连同 unbound 一起关掉它。
 
     singbox = {
       enable = lib.mkOption {
@@ -30,8 +30,8 @@
         default = false;
         description = ''
           Make sing-box the system resolver: resolv.conf is the static 127.0.0.1, served by a `dns-in` inbound on
-          port 53 (fakeip, DNS rules); NetworkManager does not touch resolv.conf and unbound is disabled to free
-          port 53. LAN and probe names resolve through the `dhcp` server (`dns-system`). Requires `tun`.
+          port 53 (fakeip, DNS rules); NetworkManager does not touch resolv.conf; unbound (which holds port 53) and
+          its forwarder dnscrypt-proxy are disabled. LAN and probe names resolve through the `dhcp` server (`dns-system`). Requires `tun`.
         '';
       };
       killSwitch.enable = lib.mkOption {
@@ -138,6 +138,12 @@
       xrayWarp =
         config.modules.proxy.xrayClient.enable && config.modules.proxy.xrayClient.warpSopsFile != null;
       # Only needed while root bypasses the tun (see exclude_uid_range).
+      startsAfter = [
+        "network-online.target"
+      ]
+      ++ lib.optional config.services.unbound.enable "unbound.service"
+      ++ lib.optional config.services.dnscrypt-proxy.enable "dnscrypt-proxy.service"
+      ++ lib.optional config.services.tor.enable "tor.service";
       rootProxyEnv =
         lib.optionalAttrs
           (config.modules.proxy.singbox.enable && config.modules.proxy.singbox.dns && !xrayWarp)
@@ -271,6 +277,8 @@
       networking.search = mkIf config.modules.proxy.singbox.enable [ tailnetDomain ];
       # sing-box's dns-in owns 127.0.0.1:53, so unbound (0.0.0.0:53) must be off; NM would add the DHCP DNS beside it.
       services.unbound.enable = mkIf config.modules.proxy.singbox.dns false;
+      # Only unbound forwards to it. Left running it still probes every listed resolver, outside the tun.
+      services.dnscrypt-proxy.enable = mkIf config.modules.proxy.singbox.dns false;
       networking.networkmanager.dns = mkIf config.modules.proxy.singbox.dns "none";
       networking.nameservers = mkIf config.modules.proxy.singbox.dns (mkForce [ "127.0.0.1" ]);
 
@@ -557,16 +565,15 @@
             auto_redirect = true;
             strict_route = true;
             exclude_mptcp = true;
-            exclude_uid_range = [
-              "${toString config.users.users.dnscrypt-proxy.uid}:${toString config.users.users.dnscrypt-proxy.uid}"
-            ]
-            # root stays out only for the WARP client (warp-svc); the MASQUE bridge has its own excluded uid.
-            ++ (lib.optional (
-              !xrayWarp
-            ) "${toString config.users.users.root.uid}:${toString config.users.users.root.uid}")
-            ++ (lib.optional config.services.unbound.enable "${toString config.users.users.unbound.uid}:${toString config.users.users.unbound.uid}")
-            ++ (lib.optional config.modules.proxy.tor.enable "${toString config.users.users.tor.uid}:${toString config.users.users.tor.uid}")
-            ++ (lib.optional config.modules.proxy.xrayClient.enable "${toString config.modules.proxy.xrayClient.uid}:${toString config.modules.proxy.xrayClient.uid}");
+            exclude_uid_range =
+              lib.optional config.services.dnscrypt-proxy.enable "${toString config.users.users.dnscrypt-proxy.uid}:${toString config.users.users.dnscrypt-proxy.uid}"
+              # root stays out only for the WARP client (warp-svc); the MASQUE bridge has its own excluded uid.
+              ++ (lib.optional (
+                !xrayWarp
+              ) "${toString config.users.users.root.uid}:${toString config.users.users.root.uid}")
+              ++ (lib.optional config.services.unbound.enable "${toString config.users.users.unbound.uid}:${toString config.users.users.unbound.uid}")
+              ++ (lib.optional config.modules.proxy.tor.enable "${toString config.users.users.tor.uid}:${toString config.users.users.tor.uid}")
+              ++ (lib.optional config.modules.proxy.xrayClient.enable "${toString config.modules.proxy.xrayClient.uid}:${toString config.modules.proxy.xrayClient.uid}");
           };
 
           outbounds = [
@@ -992,19 +999,8 @@
       };
 
       systemd.services.sing-box = mkIf config.modules.proxy.singbox.enable {
-        after = [
-          "network-online.target"
-          "unbound.service"
-          "dnscrypt-proxy.service"
-          "tor.service"
-        ];
-
-        wants = [
-          "network-online.target"
-          "unbound.service"
-          "dnscrypt-proxy.service"
-          "tor.service"
-        ];
+        after = startsAfter;
+        wants = startsAfter;
 
         serviceConfig = {
           # sing-box 上游模块未加任何 systemd 沙箱；这里补上。

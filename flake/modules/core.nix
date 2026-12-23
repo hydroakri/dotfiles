@@ -248,10 +248,12 @@
       uid = lib.mkDefault 970;
     };
     users.groups.dnscrypt-proxy = lib.mkIf config.services.dnscrypt-proxy.enable { };
-    systemd.services.dnscrypt-proxy.serviceConfig = lib.mkIf config.services.dnscrypt-proxy.enable {
-      DynamicUser = lib.mkForce false;
-      User = "dnscrypt-proxy";
-      Group = "dnscrypt-proxy";
+    systemd.services.dnscrypt-proxy = lib.mkIf config.services.dnscrypt-proxy.enable {
+      serviceConfig = {
+        DynamicUser = lib.mkForce false;
+        User = "dnscrypt-proxy";
+        Group = "dnscrypt-proxy";
+      };
     };
     services.dnscrypt-proxy = {
       enable = lib.mkDefault true;
@@ -274,33 +276,19 @@
         server_names = [
           "cloudflare"
           "cloudflare-security"
-          "mullvad-adblock-doh"
-          "mullvad-all-doh"
-          "mullvad-base-doh"
-          "mullvad-doh"
-          "mullvad-extend-doh"
           "nextdns"
           "nextdns-ultralow"
           "controld-block-malware"
           "controld-block-malware-ad"
           "controld-uncensored"
           "controld-unfiltered"
-          "dns0"
-          "dns0-unfiltered"
           "adguard-dns-doh"
           "adguard-dns-unfiltered-doh"
-          "quad9-dnscrypt-ip4-filter-ecs-pri"
+          # 不选 *-ecs-*：它们把客户端网段（EDNS Client Subnet）转发给权威服务器
           "quad9-dnscrypt-ip4-filter-pri"
-          "quad9-dnscrypt-ip4-nofilter-ecs-pri"
           "quad9-dnscrypt-ip4-nofilter-pri"
-          "quad9-doh-ip4-port443-filter-ecs-pri"
           "quad9-doh-ip4-port443-filter-pri"
-          "quad9-doh-ip4-port443-nofilter-ecs-pri"
           "quad9-doh-ip4-port443-nofilter-pri"
-          "quad9-doh-ip4-port5053-filter-ecs-pri"
-          "quad9-doh-ip4-port5053-filter-pri"
-          "quad9-doh-ip4-port5053-nofilter-ecs-pri"
-          "quad9-doh-ip4-port5053-nofilter-pri"
           "rethinkdns-doh"
           "flymc-doh"
           "flymc-doh-8443"
