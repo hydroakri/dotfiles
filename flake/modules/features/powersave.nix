@@ -184,17 +184,17 @@ in
       ACTION=="add", SUBSYSTEM=="sound", KERNEL=="card*", DRIVERS=="snd_hda_intel", RUN+="${sndHdaInit}"
 
       # Dynamic PCIe ASPM policy: deepest L1.2 on battery, balanced L0s/L1 on AC.
-      SUBSYSTEM=="power_supply", ENV{POWER_SUPPLY_TYPE}=="Mains", ENV{POWER_SUPPLY_ONLINE}=="0", \
+      SUBSYSTEM=="power_supply", ENV{POWER_SUPPLY_ONLINE}=="0", \
           TEST=="/sys/module/pcie_aspm/parameters/policy", \
           RUN+="${aspmBattery}"
-      SUBSYSTEM=="power_supply", ENV{POWER_SUPPLY_TYPE}=="Mains", ENV{POWER_SUPPLY_ONLINE}=="1", \
+      SUBSYSTEM=="power_supply", ENV{POWER_SUPPLY_ONLINE}=="1", \
           TEST=="/sys/module/pcie_aspm/parameters/policy", \
           RUN+="${aspmAc}"
 
       # Dynamic AMD iGPU power state: low power on battery, auto on AC.
-      SUBSYSTEM=="power_supply", ENV{POWER_SUPPLY_TYPE}=="Mains", ENV{POWER_SUPPLY_ONLINE}=="0", \
+      SUBSYSTEM=="power_supply", ENV{POWER_SUPPLY_ONLINE}=="0", \
           RUN+="${amdgpuBattery}"
-      SUBSYSTEM=="power_supply", ENV{POWER_SUPPLY_TYPE}=="Mains", ENV{POWER_SUPPLY_ONLINE}=="1", \
+      SUBSYSTEM=="power_supply", ENV{POWER_SUPPLY_ONLINE}=="1", \
           RUN+="${amdgpuAc}"
 
       # 新网卡插入时按时区设监管域

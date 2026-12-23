@@ -270,7 +270,10 @@
       [PStore]
       Storage=none
     '';
-    # 不要设 SYSTEMD_SULOGIN_FORCE=1：它在 root 被锁定时跳过密码直接给 root shell
+    # rescue/emergency 模式强制要求 root 密码，而不是直接掉进未认证的 root
+    # shell（Kicksecure）；物理接触已经约等于沦陷，但改动成本几乎为零
+    systemd.services.rescue.serviceConfig.Environment = "SYSTEMD_SULOGIN_FORCE=1";
+    systemd.services.emergency.serviceConfig.Environment = "SYSTEMD_SULOGIN_FORCE=1";
     # 核心系统服务内存 cgroup 保底，防止内存压力下被过度压缩（grapheneos-infra；
     # 未用 systemd-oomd，这里纯粹是内存 cgroup 权重，不依赖 oomd）
     systemd.slices."-".sliceConfig = {
@@ -432,24 +435,18 @@
           interactive = true;
         };
       };
-      services = lib.mkMerge [
-        # 密码输错后等 4s。ly 和 noctalia 锁屏都走 login；NixOS 上没有服务 include system-login
-        (lib.genAttrs [ "login" "su" "doas" ] (_: {
-          failDelay = {
-            enable = lib.mkDefault true;
-            delay = lib.mkDefault 4000000;
-          };
-        }))
-        {
-          doas.u2fAuth = lib.mkDefault (config.modules.security.u2fMappings != "");
-          login.u2fAuth = lib.mkDefault (config.modules.security.u2fMappings != "");
+      services = {
+        doas.u2fAuth = lib.mkDefault (config.modules.security.u2fMappings != "");
+        login.u2fAuth = lib.mkDefault (config.modules.security.u2fMappings != "");
 
-          # yescrypt 下 rounds 就是 cost factor(1-11),65536 会让 crypt_gensalt 报错
-          # invalid argument,详见 docs/known-breaking-settings.md
-          passwd.rules.password.unix.settings.rounds = lib.mkDefault 8;
-          su.requireWheel = lib.mkDefault true;
-        }
-      ];
+        # NixOS 上没有服务 include system-login；ly 和 noctalia 锁屏都走 login（nix-mineral）
+        login.failDelay.enable = lib.mkDefault true;
+        login.failDelay.delay = lib.mkDefault 4000000;
+        # yescrypt 下 rounds 就是 cost factor(1-11),65536 会让 crypt_gensalt 报错
+        # invalid argument,详见 docs/known-breaking-settings.md
+        passwd.rules.password.unix.settings.rounds = lib.mkDefault 8;
+        su.requireWheel = lib.mkDefault true;
+      };
     };
     # plug u2f device & use `pamu2fcfg -n`, then set modules.security.u2fMappings in your host config
     environment.etc."u2f_mappings" = lib.mkIf (config.modules.security.u2fMappings != "") {
