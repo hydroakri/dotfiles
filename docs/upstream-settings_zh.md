@@ -365,7 +365,7 @@ OpenBSD、Tails(共 9 个)。过程/工具类记录(修的 bug、查过但没结
 | 应用，全部主机：`login`、`su`、`doas` 的密码错误延迟（nix-mineral `0dbe074`） | 原先挂在 `system-login` 上，NixOS 没有服务 include 它 |
 | 应用，x86：`kvm-amd.nested=0`、`kvm-intel.nested=0`（secureblue `4ca4172`） | 代价：客户机内不能再跑 KVM 或 WSL2 |
 | 应用，omen15：电源 udev 规则匹配 `POWER_SUPPLY_TYPE=="Mains"`（cachyos `c8e575b`） | USB-C 口和无线鼠标也会上报 `POWER_SUPPLY_ONLINE`，插着电源也可能被切到电池模式 |
-| 应用，omen15：NetworkManager 保留 `CAP_KILL`，去掉 `open_by_handle_at`（secureblue `9c174b5`、`0b917dc`） | 跟随这份沙箱的来源单元 |
+| 应用，omen15：NetworkManager 保留 `CAP_KILL`，去掉 `open_by_handle_at`（secureblue `9c174b5`、`0b917dc`） | 跟随这份沙箱的来源单元。VM：在沙箱里有线 DHCP、WPA2 连接、保存配置都正常 |
 | 移除：hdparm 规则（cachyos `f7add6a`） | `ATTRS{id/bus}` 不存在，规则从未匹配 |
 | 移除：dnscrypt 32 个解析器名中的 15 个 | 11 个已不在列表里（Mullvad `e1fe953`、dns0、Quad9 5053 端口）；4 个是 `*-ecs-*`，会把客户端网段发给权威服务器 |
 | 移除：ananicy-cpp | VM，nice 值依次为“没有专属规则的游戏 / 编译任务 / niri 直接启动的应用”：有 ananicy 时 −4 / −4 / −12，没有时 −10 / 0 / 0。子进程继承 nice，而 GameMode 只从 0 开始调。该游戏与 niri 启动的满载应用抢 CPU 时分到的份额：`scx_lavd` 下 35.7 % → 62.2 %，内核自带调度器下 14.5 % → 90.1 %。CachyOS 也不建议两者同时用 |
@@ -405,7 +405,7 @@ OpenBSD、Tails(共 9 个)。过程/工具类记录(修的 bug、查过但没结
 | 项 | 理由 |
 | --- | --- |
 | oci：`state-backup.nix`，每天备份到 R2 | headscale（含 noise key）、ntfy、Uptime Kuma、Miniflux 之前没有备份。VM：四个全部清空后按 README 步骤恢复，数据一致 |
-| oci：WebDAV 的 `rclone sync` 把被替换和删除的文件移到 `webdav-trash/<日期>`，保留 30 天 | 之前误删会在一天内同步到唯一的备份 |
+| oci：WebDAV 的 `rclone sync` 把被替换和删除的文件移到 `webdav-trash/<日期>`，保留 30 天 | 之前误删会在一天内同步到唯一的备份。用生成的脚本对本地 S3 服务器实测：31 天的目录被清掉，30 天的保留 |
 | 移除 `nix-cachyos-kernel` 输入和 `cache.lantian.pub` | 该内核已不再使用；受信任的缓存密钥可以把任意二进制交给 root 守护进程 |
 | KSM 只随 libvirtd、fwupd 只在 x86、pcscd 只在桌面 | 其他主机上没有东西用它们 |
 
@@ -417,6 +417,12 @@ OpenBSD、Tails(共 9 个)。过程/工具类记录(修的 bug、查过但没结
 | rpi4-switch 限速 98/23 Mbit | 以前从未运行；先和宽带套餐核对 |
 | oci → 192.168.10.0/24（经 Tailscale） | 在严格 `rp_filter` 下重新测试 |
 | omen15：GFXOFF、电源档位、`ethtool eno1`、独显运行时挂起 | 只能在本机观察 |
+| omen15：LACT 设置 | `/etc/lact` 从现在起持久化，初始为空：切换后要重新设置一次 |
+| omen15：持久化路径里的残留 | `unbound`、`dnscrypt-proxy`、`docker`、`libvirt`、`cloudflare-warp`、`cni` 和 RSA 主机密钥不再挂载；先看内容（`libvirt` 里可能有虚拟机磁盘），再手动删除 |
+| 备份 | Minecraft 世界（oci）和 Home Assistant（rpi4-switch）没有备份；备份单元失败时没有告警（全仓库没有 `OnFailure`） |
+| `proxy.nix` 和 headscale 里的 `149.112.112.11` | 这个 Quad9 地址会把客户端网段发给权威服务器；`9.9.9.9` 不会 |
+| 过宽的 Flatpak 权限 | Bottles `host`，LocalSend 和 GoldenDict `home`，KeePassXC `/run/user` |
+| oci 的 `usbguard` | 跑在没有 USB 设备的云主机上 |
 
 已部署：无。
 

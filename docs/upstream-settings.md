@@ -393,7 +393,7 @@ Upstream changes
 | Applied, all hosts: login fail delay on `login`, `su`, `doas` (nix-mineral `0dbe074`) | It sat on `system-login`, which no NixOS service includes |
 | Applied, x86: `kvm-amd.nested=0`, `kvm-intel.nested=0` (secureblue `4ca4172`) | Cost: a guest can no longer run KVM or WSL2 itself |
 | Applied, omen15: power udev rules match `POWER_SUPPLY_TYPE=="Mains"` (cachyos `c8e575b`) | USB-C ports and wireless mice also report `POWER_SUPPLY_ONLINE` and could switch the machine to battery mode on AC |
-| Applied, omen15: NetworkManager keeps `CAP_KILL`, loses `open_by_handle_at` (secureblue `9c174b5`, `0b917dc`) | Follows the unit this sandbox was ported from |
+| Applied, omen15: NetworkManager keeps `CAP_KILL`, loses `open_by_handle_at` (secureblue `9c174b5`, `0b917dc`) | Follows the unit this sandbox was ported from. VM: DHCP on Ethernet, a WPA2 join and saved profiles work inside it |
 | Removed: hdparm rule (cachyos `f7add6a`) | `ATTRS{id/bus}` does not exist, so the rule never matched |
 | Removed: 15 of 32 dnscrypt resolver names | 11 are no longer in the list (Mullvad `e1fe953`, dns0, Quad9 port 5053); 4 are `*-ecs-*`, which send the client subnet to authoritative servers |
 | Removed: ananicy-cpp | VM, nice value of a game without its own rule / a compile job / an app started by niri: −4 / −4 / −12 with ananicy, −10 / 0 / 0 without. Children inherit nice, and GameMode only renices from 0. CPU share of that game against a busy app started by niri: 35.7 % → 62.2 % under `scx_lavd`, 14.5 % → 90.1 % under the kernel's own scheduler. CachyOS advises against running both |
@@ -433,7 +433,7 @@ Other changes
 | Item | Reason |
 | --- | --- |
 | oci: `state-backup.nix`, daily to R2 | headscale (with its noise key), ntfy, Uptime Kuma and Miniflux had no backup. VM: all four wiped, restored with the README steps, data equal |
-| oci: WebDAV `rclone sync` moves replaced and deleted files to `webdav-trash/<date>` for 30 days | A deletion used to reach the only backup within a day |
+| oci: WebDAV `rclone sync` moves replaced and deleted files to `webdav-trash/<date>` for 30 days | A deletion used to reach the only backup within a day. The generated script against a local S3 server: folders of 31 days are purged, 30 days stay |
 | `nix-cachyos-kernel` input and `cache.lantian.pub` removed | The kernel was no longer used; a trusted cache key can hand any binary to the root daemon |
 | KSM only with libvirtd, fwupd only on x86, pcscd only on desktops | Nothing on the other hosts uses them |
 
@@ -445,6 +445,12 @@ Open items
 | rpi4-switch shaper 98/23 Mbit | Never ran before; compare with the ISP plan first |
 | oci → 192.168.10.0/24 over Tailscale | Re-test under strict `rp_filter` |
 | omen15: GFXOFF, power profile, `ethtool eno1`, dGPU runtime suspend | Only observable on the machine |
+| omen15: LACT settings | `/etc/lact` is persisted from now on and starts empty: set them once more after the switch |
+| omen15: leftovers in the persistent path | `unbound`, `dnscrypt-proxy`, `docker`, `libvirt`, `cloudflare-warp`, `cni` and the RSA host key are no longer mounted; look inside (`libvirt` may hold VM disks), then delete by hand |
+| Backups | Minecraft world (oci) and Home Assistant (rpi4-switch) have none; a failed backup unit alerts nobody (no `OnFailure` anywhere) |
+| `149.112.112.11` in `proxy.nix` and headscale | The Quad9 address that sends the client subnet to authoritative servers; `9.9.9.9` does not |
+| Broad Flatpak grants | Bottles `host`, LocalSend and GoldenDict `home`, KeePassXC `/run/user` |
+| `usbguard` on oci | Runs on a cloud VM without USB devices |
 
 Deployed: nothing.
 
