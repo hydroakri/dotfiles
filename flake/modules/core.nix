@@ -77,9 +77,7 @@
       };
     };
     boot.kernel.sysctl = {
-      # sync(16) + remount-ro(32) + reboot(128)。不含 signal(64) 和 keyboard(4)：
-      # E/I/F/K 能杀掉锁屏会话，自动登录的 display-manager 重启后直接进入已解锁的新会话
-      "kernel.sysrq" = lib.mkOverride 950 176;
+      "kernel.sysrq" = lib.mkOverride 950 246;
     };
     console = {
       enable = lib.mkDefault true;
