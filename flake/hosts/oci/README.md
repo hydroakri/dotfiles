@@ -98,7 +98,7 @@ Developer Services → Email Delivery:
 ## 6. R2 資料復原(災難復原情境用,平時不用管)
 
 - **atticd**:全新 bucket 用 Cloudflare R2 的 **Data Migration** 功能從舊資料搬,或直接讓它冷啟動重建(binary cache 本來就是可重建的衍生資料,不算真正的資料遺失)
-- **webdav 本地資料**(`/var/lib/dav-storage`):`rclone copy r2:$R2_BUCKET_NAME/webdav-backup /var/lib/dav-storage -P`
+- **webdav 本地資料**(`/var/lib/dav-storage`):`rclone copy r2:$R2_BUCKET_NAME/webdav-backup /var/lib/dav-storage -P`。被覆蓋或刪掉的檔案在 `webdav-trash/<日期>/` 裡留 30 天,誤刪從那裡 `rclone copy` 回來
 - **vaultwarden**:`sudo restic-vaultwarden restore latest --target /var/lib/vaultwarden-restore`,restic 密碼是 `restic_vaultwarden_password`,丟了就真的救不回來
 - **headscale / ntfy / Uptime Kuma / Miniflux**(`state-backup.nix`):restic 密碼與 synapse 共用,是 `restic_synapse_password`。先 `nh os switch` 讓服務跑起來一次(建好使用者、目錄和空的 Miniflux 資料庫),再用 root shell(`doas -s`)執行:
 

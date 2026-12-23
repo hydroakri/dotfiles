@@ -277,7 +277,6 @@
     services.smartd.enable = false;
     modules.server.tunedProfile = "virtual-guest";
     nixpkgs.hostPlatform = "aarch64-linux";
-    # Boot loader configuration for RPi4
     boot.loader = {
       systemd-boot = {
         enable = true;
@@ -1026,10 +1025,20 @@
         Group = "nginx";
       };
       script = ''
-        ${pkgs.rclone}/bin/rclone sync /var/lib/dav-storage r2:$R2_BUCKET_NAME/webdav-backup \
+        remote="r2:$R2_BUCKET_NAME"
+        # sync 会把本地的删除和覆盖一并同步过去；旧版本先移到 webdav-trash/<日期>，保留 30 天
+        ${pkgs.rclone}/bin/rclone sync /var/lib/dav-storage "$remote/webdav-backup" \
+          --backup-dir "$remote/webdav-trash/$(date -u +%F)" \
           --transfers 8 \
           --s3-upload-concurrency 8 \
           --s3-chunk-size 16M
+        # 按目录名判断过期：对象的 mtime 是文件原来的修改时间，--min-age 会删错
+        cutoff=$(date -u -d '30 days ago' +%F)
+        ${pkgs.rclone}/bin/rclone lsf --dirs-only "$remote/webdav-trash" | while read -r day; do
+          if [[ "$day" < "$cutoff" ]]; then
+            ${pkgs.rclone}/bin/rclone purge "$remote/webdav-trash/$day"
+          fi
+        done
       '';
     };
     systemd.timers.rclone-webdav-backup = {
@@ -1163,7 +1172,7 @@
         };
         # 用「MC Mod 篩選與滾動更新標準」(存在 memory,
         # feedback_mc_mod_selection_standard.md)篩出的 Fabric+26.3 完整通過清單,
-        # 含遞迴解出的全部 required 依賴。清單/風險畫像細節見 README 第 8 節。
+        # 含遞迴解出的全部 required 依賴。清單/風險畫像細節見 minecraft.md。
         symlinks = {
           # -- 效能/伺服器管理 --
           "mods/lithium.jar" = pkgs.fetchurl {
@@ -1440,7 +1449,6 @@
           "-Xms8G"
           "-Xmx8G"
           "-XX:+UseZGC"
-          "-XX:+ZGenerational"
           "-XX:+UnlockExperimentalVMOptions"
           "-XX:+UnlockDiagnosticVMOptions"
           "-XX:+AlwaysActAsServerClassMachine"
@@ -1531,12 +1539,6 @@
         # 不带 includeSubDomains——一旦被浏览器缓存很难撤销，会波及 *.hydroakri.cc
         # 下所有子域，不只是这几个已知在用的，先只做本域名的强制 HTTPS。
         add_header Strict-Transport-Security "max-age=31536000" always;
-
-        # recommendedTlsSettings 不含 OCSP stapling，这里手动补上
-        ssl_stapling on;
-        ssl_stapling_verify on;
-        resolver 1.1.1.1 8.8.8.8 valid=300s;
-        resolver_timeout 5s;
 
         set_real_ip_from 127.0.0.1;
         set_real_ip_from ::1;
