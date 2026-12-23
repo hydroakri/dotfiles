@@ -357,6 +357,8 @@ OpenBSD、Tails(共 9 个)。过程/工具类记录(修的 bug、查过但没结
 
 依据：四台主机求值后的配置、在用的三个内核的 `.config`、锁定版本的上游源码。"VM" 指导入真实模块的 NixOS 虚拟机测试（模拟 CPU，默认内核）。
 
+各来源读到：cachyos `323f895`（12-19）、kicksecure `3e4f1da`（12-04）、secureblue `c471091`（12-22）、bazzite `7f9bea0`（12-20）、nix-mineral `53c01af`（12-16）、pop `5005796`（07-18）、grapheneos `05aebab`（12-20）、openbsd `33fcb27`（12-22）。没读：Tails，复查所在会话的网络白名单里没有它的 GitLab。
+
 上游变更
 
 | 项 | 决定 / 依据 |
@@ -373,6 +375,7 @@ OpenBSD、Tails(共 9 个)。过程/工具类记录(修的 bug、查过但没结
 | 保留：`bdev_allow_write_mounted=0`（Kicksecure 在 `1a71a3e` 去掉） | 对方理由：已挂载文件系统无法在线扩容。需要时去掉该参数启动一次 |
 | 不采纳：`vm.mmap_rnd_bits=30`（secureblue `340af97`） | 只在某个游戏的反作弊不接受 32 时才需要 |
 | 不采纳：移除 NVIDIA USB/UCSI 功能（bazzite `ac342b8`） | 需要 omen15 上 `lspci -d 10de:` 的输出 |
+| 不采纳：检查有没有用 Flatpak 装的浏览器（secureblue `f658f0e`） | 是检查项，不是设置。Flatpak 的 seccomp 过滤器拒绝 `unshare`、`chroot` 和新建用户命名空间，浏览器自己的沙箱会少掉这一层 |
 
 没有起作用，或作用与本意不符的设置
 
@@ -422,6 +425,7 @@ OpenBSD、Tails(共 9 个)。过程/工具类记录(修的 bug、查过但没结
 | 备份 | Minecraft 世界（oci）和 Home Assistant（rpi4-switch）没有备份；备份单元失败时没有告警（全仓库没有 `OnFailure`） |
 | `proxy.nix` 和 headscale 里的 `149.112.112.11` | 这个 Quad9 地址会把客户端网段发给权威服务器；`9.9.9.9` 不会 |
 | 过宽的 Flatpak 权限 | Bottles `host`，LocalSend 和 GoldenDict `home`，KeePassXC `/run/user` |
+| LibreWolf 是 Flatpak 版（`utils/backup/flatpak.txt`） | 浏览器沙箱比 `pkgs.librewolf` 弱；换的时候要把 `~/.var/app/io.gitlab.librewolf-community` 里的配置一起搬过去 |
 | oci 的 `usbguard` | 跑在没有 USB 设备的云主机上 |
 
 已部署：无。

@@ -385,6 +385,10 @@ Checked against the evaluated configuration of all four hosts, the `.config` of 
 upstream source at the locked version. "VM" is a NixOS VM test that imports the real module (emulated CPU, stock
 kernel).
 
+Sources read up to: cachyos `323f895` (12-19), kicksecure `3e4f1da` (12-04), secureblue `c471091` (12-22), bazzite
+`7f9bea0` (12-20), nix-mineral `53c01af` (12-16), pop `5005796` (07-18), grapheneos `05aebab` (12-20), openbsd `33fcb27`
+(12-22). Not read: Tails, its GitLab host is not on the network allowlist of the review session.
+
 Upstream changes
 
 | Item | Decision / evidence |
@@ -401,6 +405,7 @@ Upstream changes
 | Kept: `bdev_allow_write_mounted=0` (Kicksecure dropped it in `1a71a3e`) | Their reason: online resize of a mounted filesystem fails. Boot once without it for such work |
 | Not applied: `vm.mmap_rnd_bits=30` (secureblue `340af97`) | Only for a game whose anti-cheat fails with 32 |
 | Not applied: removal of the NVIDIA USB/UCSI functions (bazzite `ac342b8`) | Needs `lspci -d 10de:` from omen15 |
+| Not applied: check against browsers installed as Flatpaks (secureblue `f658f0e`) | A check, not a setting. Flatpak's seccomp filter refuses `unshare`, `chroot` and new user namespaces, so the browser's own sandbox loses that layer |
 
 Settings that did nothing, or not what they were meant to do
 
@@ -450,6 +455,7 @@ Open items
 | Backups | Minecraft world (oci) and Home Assistant (rpi4-switch) have none; a failed backup unit alerts nobody (no `OnFailure` anywhere) |
 | `149.112.112.11` in `proxy.nix` and headscale | The Quad9 address that sends the client subnet to authoritative servers; `9.9.9.9` does not |
 | Broad Flatpak grants | Bottles `host`, LocalSend and GoldenDict `home`, KeePassXC `/run/user` |
+| LibreWolf is a Flatpak (`utils/backup/flatpak.txt`) | Weaker browser sandbox than `pkgs.librewolf`; the profile in `~/.var/app/io.gitlab.librewolf-community` has to move with it |
 | `usbguard` on oci | Runs on a cloud VM without USB devices |
 
 Deployed: nothing.
