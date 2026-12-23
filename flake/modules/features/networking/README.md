@@ -242,7 +242,8 @@
 | LAN | `lan.interfaces` 全部加入 `firewall.trustedInterfaces`；仅第一个接口配置 `ipv4Address`/`ipv4PrefixLength`（默认 `192.168.10.1/24`）。 |
 | DHCP | `dhcp.enable`：dnsmasq 仅做 DHCP/RA（`port=0`，不提供 DNS），绑定第一个 LAN 接口，默认范围 `<LAN 前缀>.10,.100,24h`；`port=0` 时 dnsmasq 不会把自己通告为 DNS，故显式下发 `option:dns-server,<lan.ipv4Address>`（指向本机解析器）；关闭 `resolved`。 |
 | NAT | `nat.enable`：`networking.nat`，外部接口为 WAN（VLAN 时为 VLAN 接口）。 |
-| MSS | `mssClamping.enable`：mangle `POSTROUTING` 加 `TCPMSS`；`mss = null` 时 `--clamp-mss-to-pmtu`。 |
+| MSS | `mssClamping.enable`：mangle `POSTROUTING` 加 `TCPMSS`；`mss = null` 时 `--clamp-mss-to-pmtu`，IPv4 和 IPv6 都加；给定数值时只加 IPv4（IPv6 头多 20 字节，同一个值不通用）。 |
+| 转发过滤 | `forwardFilter.enable`（默认关）：FORWARD 链里 WAN 进来的新连接一律丢弃，放行 `ESTABLISHED,RELATED,DNAT` 和 `allowedTCPPorts`/`allowedUDPPorts`。`networking.nat` 不提供这一层：FORWARD 默认策略是 ACCEPT，局域网设备拿到公网 IPv6 地址后，它们的每个监听端口都能从公网直接连。DHCPv6-PD 的主机应当打开。 |
 | 断言 | DHCP 或 NAT 启用时 `lan.interfaces` 不能为空。 |
 | sysctl/tuned | `ip_forward` 及 IPv6 forwarding 置 1（`mkOverride 950`）；tuned profile `network-latency`（`mkOverride 900`，仍可被 `modules.server.tunedProfile` 覆盖）；`checkReversePath` 为 `mkDefault false`。 |
 

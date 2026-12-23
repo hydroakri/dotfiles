@@ -66,6 +66,20 @@
       enable = lib.mkEnableOption "NAT routing";
     };
 
+    forwardFilter = {
+      enable = lib.mkEnableOption "dropping connections that the WAN side opens towards the LAN (IPv4 and IPv6); NAT does not cover globally routed IPv6 addresses";
+      allowedTCPPorts = lib.mkOption {
+        type = lib.types.listOf lib.types.port;
+        default = [ ];
+        description = "TCP ports on LAN hosts that stay reachable from the WAN.";
+      };
+      allowedUDPPorts = lib.mkOption {
+        type = lib.types.listOf lib.types.port;
+        default = [ ];
+        description = "UDP ports on LAN hosts that stay reachable from the WAN.";
+      };
+    };
+
     mssClamping = {
       enable = lib.mkEnableOption "MSS clamping";
       mss = lib.mkOption {
@@ -89,6 +103,28 @@
           builtins.head config.modules.router.lan.interfaces
         else
           null;
+
+      inherit (config.modules.router) forwardFilter mssClamping;
+      # An explicit MSS is an IPv4 value (the IPv6 header is 20 bytes larger); clamping to the path MTU fits both.
+      mssTables = if mssClamping.mss != null then "iptables" else "ip46tables";
+      mssRule = "POSTROUTING -o ${extInterface} -p tcp --tcp-flags SYN,RST SYN -j TCPMSS ${
+        if mssClamping.mss != null then "--set-mss ${toString mssClamping.mss}" else "--clamp-mss-to-pmtu"
+      }";
+      # Run before every start and on stop: a reload must not stack a second copy of a rule.
+      removeRules =
+        lib.optionalString mssClamping.enable ''
+          ${mssTables} -t mangle -D ${mssRule} 2>/dev/null || true
+        ''
+        + lib.optionalString forwardFilter.enable ''
+          ip46tables -D FORWARD -i ${extInterface} -j router-forward 2>/dev/null || true
+          ip46tables -F router-forward 2>/dev/null || true
+          ip46tables -X router-forward 2>/dev/null || true
+        '';
+      allowPorts =
+        proto: ports:
+        lib.concatMapStrings (port: ''
+          ip46tables -A router-forward -p ${proto} --dport ${toString port} -j ACCEPT
+        '') ports;
     in
     {
       assertions = [
@@ -190,21 +226,26 @@
       networking.firewall = {
         trustedInterfaces = config.modules.router.lan.interfaces;
         checkReversePath = lib.mkDefault false;
-        extraCommands = lib.mkIf config.modules.router.mssClamping.enable (
-          let
-            mssCmd =
-              if (config.modules.router.mssClamping.mss != null) then
-                "-j TCPMSS --set-mss ${toString config.modules.router.mssClamping.mss}"
-              else
-                "-j TCPMSS --clamp-mss-to-pmtu";
-          in
+        extraStopCommands = removeRules;
+        extraCommands =
+          removeRules
+          + lib.optionalString mssClamping.enable ''
+            ${mssTables} -t mangle -A ${mssRule}
           ''
-            ${lib.optionalString (config.modules.router.mssClamping.mss != null)
-              "iptables -t mangle -D POSTROUTING -o ${extInterface} -p tcp --tcp-flags SYN,RST SYN ${mssCmd} 2>/dev/null || true"
-            }
-            iptables -t mangle -A POSTROUTING -p tcp --tcp-flags SYN,RST SYN -o ${extInterface} ${mssCmd}
-          ''
-        );
+          # The FORWARD policy is ACCEPT and networking.nat only adds accept rules, so this chain is the only drop.
+          # ctstate DNAT keeps networking.nat.forwardPorts working; RELATED covers the ICMPv6 errors PMTUD needs.
+          + lib.optionalString forwardFilter.enable (
+            ''
+              ip46tables -N router-forward
+              ip46tables -A router-forward -m conntrack --ctstate ESTABLISHED,RELATED,DNAT -j ACCEPT
+            ''
+            + allowPorts "tcp" forwardFilter.allowedTCPPorts
+            + allowPorts "udp" forwardFilter.allowedUDPPorts
+            + ''
+              ip46tables -A router-forward -j DROP
+              ip46tables -I FORWARD -i ${extInterface} -j router-forward
+            ''
+          );
       };
 
       networking.nat = lib.mkIf config.modules.router.nat.enable {
