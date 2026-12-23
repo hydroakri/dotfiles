@@ -111,10 +111,7 @@
     };
     powersave = {
       enable = true;
-      wakeOnLan.interfaces = [
-        "wlo1"
-        "eno1"
-      ];
+      wakeOnLan.interfaces = [ "eno1" ];
     };
     preservation.enable = true;
   };

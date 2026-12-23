@@ -10,10 +10,12 @@
   config = lib.mkMerge [
     (lib.mkIf config.modules.amd.rocm {
       hardware.graphics.extraPackages = [ pkgs.rocmPackages.clr.icd ];
-      hardware.graphics.extraPackages32 = [ pkgs.rocmPackages.clr.icd ];
     })
     {
-      hardware.amdgpu.overdrive.enable = lib.mkDefault true;
+      # Overdrive 的默认 ppfeaturemask（0xfffd7fff）同时关掉 GFXOFF 和 stutter 模式，核显进不了最深的空闲态
+      hardware.amdgpu.overdrive.enable = lib.mkDefault (
+        !((config.modules.powersave or { }).enable or false)
+      );
       services.lact = {
         enable = lib.mkDefault true;
       };
