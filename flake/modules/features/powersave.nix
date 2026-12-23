@@ -164,25 +164,26 @@ in
     services.udev.extraRules = ''
       SUBSYSTEM=="pci", ATTR{power/control}="auto"
 
+      # TYPE=="Mains": USB-C ports and wireless mice also report POWER_SUPPLY_ONLINE.
       # Disables snd-hda-intel power saving on AC (prevents audio crackling).
       # Restores it on battery.
-      SUBSYSTEM=="power_supply", ENV{POWER_SUPPLY_ONLINE}=="0", TEST=="/sys/module/snd_hda_intel", \
+      SUBSYSTEM=="power_supply", ENV{POWER_SUPPLY_TYPE}=="Mains", ENV{POWER_SUPPLY_ONLINE}=="0", TEST=="/sys/module/snd_hda_intel", \
           RUN+="${sndHdaBattery}"
-      SUBSYSTEM=="power_supply", ENV{POWER_SUPPLY_ONLINE}=="1", TEST=="/sys/module/snd_hda_intel", \
+      SUBSYSTEM=="power_supply", ENV{POWER_SUPPLY_TYPE}=="Mains", ENV{POWER_SUPPLY_ONLINE}=="1", TEST=="/sys/module/snd_hda_intel", \
           RUN+="${sndHdaAc}"
 
       # Dynamic PCIe ASPM policy: deepest L1.2 on battery, balanced L0s/L1 on AC.
-      SUBSYSTEM=="power_supply", ENV{POWER_SUPPLY_ONLINE}=="0", \
+      SUBSYSTEM=="power_supply", ENV{POWER_SUPPLY_TYPE}=="Mains", ENV{POWER_SUPPLY_ONLINE}=="0", \
           TEST=="/sys/module/pcie_aspm/parameters/policy", \
           RUN+="${aspmBattery}"
-      SUBSYSTEM=="power_supply", ENV{POWER_SUPPLY_ONLINE}=="1", \
+      SUBSYSTEM=="power_supply", ENV{POWER_SUPPLY_TYPE}=="Mains", ENV{POWER_SUPPLY_ONLINE}=="1", \
           TEST=="/sys/module/pcie_aspm/parameters/policy", \
           RUN+="${aspmAc}"
 
       # Dynamic AMD iGPU power state: low power on battery, auto on AC.
-      SUBSYSTEM=="power_supply", ENV{POWER_SUPPLY_ONLINE}=="0", \
+      SUBSYSTEM=="power_supply", ENV{POWER_SUPPLY_TYPE}=="Mains", ENV{POWER_SUPPLY_ONLINE}=="0", \
           RUN+="${amdgpuBattery}"
-      SUBSYSTEM=="power_supply", ENV{POWER_SUPPLY_ONLINE}=="1", \
+      SUBSYSTEM=="power_supply", ENV{POWER_SUPPLY_TYPE}=="Mains", ENV{POWER_SUPPLY_ONLINE}=="1", \
           RUN+="${amdgpuAc}"
 
       # 新网卡插入时按时区设监管域
