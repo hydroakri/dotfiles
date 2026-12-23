@@ -364,10 +364,10 @@ OpenBSD、Tails(共 9 个)。过程/工具类记录(修的 bug、查过但没结
 | 应用，全部主机：密码错误延迟从 `system-login` 改到 `login`（nix-mineral `0dbe074`，12-15） | NixOS 没有服务 include `system-login`。VM：`login` 输错密码后平均 4.7 s 才被拒绝，之前是 2.4 s（`pam_unix` 自己要求 2 s） |
 | 应用，全部主机：`systemd.ssh_auto=no`（secureblue `3504d3a`，02-15） | `systemd-ssh-generator` 会在本地 socket 上再开一个 sshd，在虚拟机里还会开在 vsock 上，都不经过防火墙。VM：本地 socket 没有了，22 端口照常登录；vsock 没测 |
 | 应用，全部主机：hdparm 规则改为匹配 `ENV{ID_BUS}=="ata"`，并跳过 USB 盘（cachyos `f7add6a`，09-22；`6bf8720`，09-24） | `ATTRS{id/bus}` 不存在，规则从未匹配。VM：现在对 SATA 机械硬盘生效，对 USB 盘不生效。目前没有主机用 ATA 机械硬盘 |
-| 应用，x86：`kvm-amd.nested=0`、`kvm-intel.nested=0`（secureblue `4ca4172`，10-01） | 代价：客户机内不能再跑 KVM 或 WSL2 |
 | 应用，omen15：NetworkManager 保留 `CAP_KILL`（secureblue `9c174b5`，10-19） | 没有它，热点关掉后 dnsmasq 仍在运行。VM：原先第二次开热点报 address already in use，现在可以反复开关 |
 | 应用，omen15：声卡规则只认 `Mains` 电源，并在声卡出现时再查一次适配器（cachyos `c8e575b`，09-24） | USB-C 口和无线鼠标也会上报 `POWER_SUPPLY_ONLINE`。开机时适配器可能先出现，它的事件那时已经过去了。VM，适配器先出现、插着电源：`power_save` 原先停在 1，现在是 0。omen15 上谁先出现还不知道 |
 | 不采纳：`kernel.sysrq` 176（cachyos `323f895`，12-19） | REISUB 只剩 S、U、B：R 要 4 这一位，E 和 I 要 64 这一位，所以保持 246。代价，VM：在自动登录的 TTY 上按 SysRq+K 或 SysRq+E 会结束会话，`getty` 随即打开一个新的、未锁定的会话 |
+| 不采纳：`kvm-amd.nested=0`、`kvm-intel.nested=0`（secureblue `4ca4172`，10-01） | 客户机内就不能再跑 KVM、WSL2、Hyper-V 和 VBS；omen15 上保留这个能力 |
 | 保留：`bdev_allow_write_mounted=0`（Kicksecure 在 `1a71a3e` 去掉） | 对方理由：已挂载文件系统无法在线扩容。需要时去掉该参数启动一次 |
 | 不采纳：给 NetworkManager 的 `CAP_DAC_READ_SEARCH`（secureblue `0b917dc`） | 用来读导入的 OpenVPN 配置里的证书；这里没装任何 VPN 插件 |
 | 不采纳：`vm.mmap_rnd_bits=30`（secureblue `340af97`） | 只在某个游戏的反作弊不接受 32 时才需要 |
