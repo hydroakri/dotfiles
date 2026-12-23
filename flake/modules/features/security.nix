@@ -273,7 +273,7 @@
       overrideStrategy = "asDropin";
       socketConfig.MaxConnectionsPerSource = 16;
     };
-    # 每次启动清理 /tmp 和 /var/tmp，防止上次会话残留的敏感数据（srvos）
+    # 每次启动清理 /tmp，防止上次会话残留的敏感数据（srvos）
     boot.tmp.cleanOnBoot = lib.mkDefault true;
     # ANSSI R33：审计权限提升与凭证变更事件（不审计 execve，避免桌面/游戏性能损耗）
     # security.auditd.enable = true;
