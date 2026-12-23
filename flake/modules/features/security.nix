@@ -384,7 +384,7 @@
           SystemCallFilter = [
             "@system-service @privileged"
             "~@clock @module @mount @obsolete @swap @reboot @raw-io @module"
-            "~@resources @memlock @aio @keyring open_by_handle_at"
+            "~@resources @memlock @aio @keyring"
           ];
           UMask = "0077";
           KillMode = "control-group";
