@@ -206,11 +206,11 @@ in
       enable = lib.mkDefault true;
       config.default_sched = lib.mkDefault "scx_rusty";
     };
-    # Process priority optimization (desktop only — cachyos rules target interactive workloads)
-    services.ananicy = lib.mkIf config.services.displayManager.enable {
-      enable = lib.mkDefault true;
-      package = pkgs.ananicy-cpp;
-      rulesProvider = pkgs.ananicy-rules-cachyos;
+    # Builds yield to everything else on a desktop. No ananicy: children inherit nice, so its rules rank apps started
+    # by the compositor (-12) above games, and GameMode only renices a process that is still at 0.
+    nix = lib.mkIf config.services.displayManager.enable {
+      daemonCPUSchedPolicy = lib.mkDefault "idle";
+      daemonIOSchedClass = lib.mkDefault "idle";
     };
     # 逐键 mkDefault：整个 attrset 用一个 mkDefault 时，任何模块以普通优先级写了其中一个键，其余键全部丢失
     services.journald.settings.Journal = {
