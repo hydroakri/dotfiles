@@ -128,7 +128,7 @@ in
 
       # HDD Performance Tuning to rotational disks.
       ACTION=="add|change", KERNEL=="sd[a-z]", ATTR{queue/rotational}=="1", \
-      ATTRS{id/bus}=="ata", RUN+="${pkgs.hdparm}/bin/hdparm -B 254 -S 0 /dev/%k"
+      ENV{ID_USB_DRIVER}=="", ENV{ID_BUS}=="ata", RUN+="${pkgs.hdparm}/bin/hdparm -B 254 -S 0 /dev/%k"
 
       # When used with ZRAM, it is better to prefer page out only anonymous pages
       ACTION=="change", KERNEL=="zram0", ATTR{initstate}=="1", RUN+="${zswapDisable}"
