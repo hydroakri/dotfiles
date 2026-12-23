@@ -126,10 +126,6 @@ in
       # Prevent bumb noise
       DEVPATH=="/devices/virtual/misc/cpu_dma_latency", OWNER="root", GROUP="audio", MODE="0660"
 
-      # HDD Performance Tuning to rotational disks.
-      ACTION=="add|change", KERNEL=="sd[a-z]", ATTR{queue/rotational}=="1", \
-      ATTRS{id/bus}=="ata", RUN+="${pkgs.hdparm}/bin/hdparm -B 254 -S 0 /dev/%k"
-
       # When used with ZRAM, it is better to prefer page out only anonymous pages
       ACTION=="change", KERNEL=="zram0", ATTR{initstate}=="1", RUN+="${zswapDisable}"
 
@@ -208,12 +204,9 @@ in
       enable = lib.mkDefault true;
       config.default_sched = lib.mkDefault "scx_rusty";
     };
-    # Process priority optimization (desktop only — cachyos rules target interactive workloads)
-    services.ananicy = lib.mkIf config.services.displayManager.enable {
-      enable = lib.mkDefault true;
-      package = pkgs.ananicy-cpp;
-      rulesProvider = pkgs.ananicy-rules-cachyos;
-    };
+    # No ananicy: children inherit nice, so its rules rank apps started by the compositor (-12) above games, and
+    # GameMode only renices a process that is still at 0. Builds get a lower share through the daemon's own option.
+    nix.daemonCPUSchedPolicy = lib.mkIf config.services.displayManager.enable (lib.mkDefault "idle");
     services.journald.settings.Journal = lib.mkDefault {
       SystemMaxUse = "64M";
       ForwardToWall = false;
@@ -237,8 +230,5 @@ in
         RandomizedDelaySec = "1h";
       };
     };
-    environment.systemPackages = [
-      pkgs.hdparm # udev rules require hdparm
-    ];
   };
 }
