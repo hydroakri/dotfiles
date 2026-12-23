@@ -385,7 +385,7 @@ OpenBSD、Tails(共 9 个)。过程/工具类记录(修的 bug、查过但没结
 | journald `SystemMaxUse=64M`、`ForwardToWall=no`、`Storage=persistent`（全部主机，自 2026-09-05） | 整个 attrset 共用一个 `mkDefault`，被 nixpkgs 的 `Audit` 键压掉，三个都没生效 | 逐键 `mkDefault`。首次重启会把现有日志清到 64M |
 | oci、rpi4-switch 的 `rp_filter=1` | 生效值是 max(`all`, 接口)，而 systemd 把每个接口设成 2 | 用同一个 `conf.*` glob 设置；代理主机保持 2 |
 | conntrack `tcp_timeout_established`、`conntrack_max` | `net.netfilter.*` 在模块加载后才存在，晚于 `systemd-sysctl` | 提前加载 `nf_conntrack`。120 s 和 1800 s → 7440 s（RFC 5382 下限）：短值现在会真正生效，切断空闲的 IMAP、WebSocket、SSH 连接 |
-| rpi4-switch 的 `networking-sqm` | NetworkManager dispatcher 脚本，但该主机没有 NetworkManager：CAKE 从未运行 | 每个接口一个 systemd 单元，绑定到设备。VM：98/23 配置下行 590 → 84 Mbit/s、上行 21；重新插拔后恢复 |
+| rpi4-switch 的 `networking-sqm` | NetworkManager dispatcher 脚本，只在 `up` 事件时执行，而两个接口都在 `networkmanager.unmanaged` 里：CAKE 从未运行。VM：开机、链路断开再接上、重启 NetworkManager 之后仍是 `fq_codel`，而对受管接口脚本会执行 | 每个接口一个 systemd 单元，绑定到设备。VM：98/23 配置下行 590 → 84 Mbit/s、上行 21；重新插拔后恢复 |
 | `networking-tuning` 的 RPS/XPS 掩码 | 开机写一次，早于 USB 网卡出现 | `add` 和 `move` 事件的 udev 规则。VM：改名后的接口也生效 |
 | rpi4-switch 的 WAN → LAN 转发 | 内网主机有公网 IPv6 地址，没有任何过滤 | `modules.router.forwardFilter`，只放行 Motrix。VM：其他端口超时，去掉跳转规则后又能连上 |
 | MSS 钳制规则 | 只管 IPv4，且每次重载防火墙都多加一条 | 两个协议族都有，先删后加。VM：重载 3 次后仍是一条 |
