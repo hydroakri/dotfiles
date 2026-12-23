@@ -201,7 +201,7 @@ OpenBSD、Tails(共 9 个)。过程/工具类记录(修的 bug、查过但没结
 | zram-generator 大小/算法——无新缺口                                                | 已经决定过的 16GB 封顶（2026-08-11）对比 cachyos 不封顶的 `ram`；`compression-algorithm=zstd` 一致                                                                                                                          |
 | cachyos `30-zram.rules` 里内联的 `SYSCTL{vm.swappiness}="150"` 不移植             | 是在 zram 设备初始化那一刻的冗余再确认（对比本仓库开机时就生效的 `mkOverride 950` sysctl）；而且数值本来就不一样（150 对我们刻意选的 180）,搬过来反而跟现有 sysctl 打架——低风险,不追                                        |
 | scx 调度器——无法 diff                                                             | `linux-cachyos`/sched-ext 不在已 vendor 的 `cachyos` 快照里（那是 `CachyOS-Settings`,不同仓库）；没有本地 vendor 内容可以拿来对比 `scx_rusty`                                                                               |
-| snd-hda-intel udev——确认是刻意简化,不是缺口                                       | 本仓库在电池上直接写死 `power_save=1`、AC 上写死 `0`；cachyos 的 `20-audio-pm.rules` 则是在第一次启动时捕获驱动实际出厂默认值,电池模式下还原成*那个*值。更简单且看起来是刻意的；真正日常要紧的 AC（防爆音）行为两边完全一致 |
+| snd-hda-intel udev——确认是刻意简化,不是缺口                                       | 本仓库在电池上直接写死 `power_save=1`、AC 上写死 `0`；cachyos 的 `20-audio-pm.rules` 则是在第一次启动时捕获驱动实际出厂默认值,电池模式下还原成*那个*值。更简单且看起来是刻意的；真正日常要紧的 AC（防爆音）行为两边完全一致 **开机时不成立，见 2026-12-23** |
 | PCIe ASPM/`amd_pstate=active`/teo governor（`powersave.nix`）——确认自研,无法 diff | vendor 过来的 `cachyos` 快照里没有任何文件提到 `amd_pstate`、`pcie_aspm` 或 `cpuidle`；溯源表"自研 udev 脚本"的标注准确,没有东西可对比                                                                                      |
 | kloak——现有工具无法复查                                                           | kloak 自己的上游仓库从没被 vendor 过（只用了 nixpkgs 的二进制包）；8 个 `refresh.sh` 来源里没有 kloak 本身。真要 diff 得加第 9 个 vendor 来源                                                                               |
 | IPv6 隐私地址 / MAC 随机化——无缺口                                                | `wifi.macAddress`/`wifi.scanRandMacAddress`/`ethernet.macAddress`（仅桌面）早就在 `privacy.nix:157-160` 全面设好了；一开始标"未复查"是记录没跟上,不是真缺口                                                                 |
@@ -359,6 +359,18 @@ OpenBSD、Tails(共 9 个)。过程/工具类记录(修的 bug、查过但没结
 
 各来源读到：cachyos `323f895`（12-19）、kicksecure `3e4f1da`（12-04）、secureblue `c471091`（12-22）、bazzite `7f9bea0`（12-20）、nix-mineral `53c01af`（12-16）、pop `5005796`（07-18）、grapheneos `05aebab`（12-20）、openbsd `33fcb27`（12-22）。没读：Tails，复查所在会话的网络白名单里没有它的 GitLab。
 
+用脚本和 omen15、oci 以及本文档比对过：secureblue、Kicksecure、CachyOS、Bazzite、Pop、GrapheneOS、nix-mineral 当前文件里的 69 个内核参数、161 个 sysctl、853 个屏蔽的模块。没有采用、这里以前也没记录的：
+
+| 组 | 为什么不用 |
+| --- | --- |
+| `l1d_flush`、`spec_store_bypass_disable`、`ssbd`、`spectre_bhi`、`tsx_async_abort`、`kvm.mitigate_smt_rsb`、`kvm.nx_huge_pages`、`kvm-intel.vmentry_l1d_flush` | 逐 CVE 参数，理由同 Kicksecure 那一组 |
+| `kvm_amd.sev*` | 服务器 CPU（EPYC）才有 |
+| `rd.shell=0` | 由 dracut 读取，NixOS 不用 dracut |
+| `loglevel=0`、`udev.log_level`、`rhgb` | 只影响控制台输出 |
+| nix-mineral 的 IPv6 与 `shared_media` sysctl | IPv6 那些会关掉 SLAAC |
+| GrapheneOS 的 conntrack、`bindv6only`、MD RAID、老旧/虚拟机驱动相关设置 | 用于它自己的服务器 |
+| `dev.cdrom.*`、`cros_charge_control`、`hid_logitech` | 光驱、Framework 笔记本、罗技方向盘 |
+
 上游变更
 
 | 项 | 决定 / 依据 |
@@ -366,13 +378,16 @@ OpenBSD、Tails(共 9 个)。过程/工具类记录(修的 bug、查过但没结
 | 应用，全部主机：`kernel.sysrq` 246 → 176（cachyos `323f895`） | VM：246 时在自动登录的 TTY 上按 SysRq+K 或 SysRq+E 会结束会话，`getty` 随即打开一个新的、未锁定的会话；176 时都不会 |
 | 应用，全部主机：`login`、`su`、`doas` 的密码错误延迟（nix-mineral `0dbe074`） | 原先挂在 `system-login` 上，NixOS 没有服务 include 它。VM：输错密码后平均 4.4–4.7 s 才被拒绝，之前是 1.9–2.8 s（`pam_unix` 自己要求 2 s） |
 | 应用，x86：`kvm-amd.nested=0`、`kvm-intel.nested=0`（secureblue `4ca4172`） | 代价：客户机内不能再跑 KVM 或 WSL2 |
+| 应用，全部主机：`systemd.ssh_auto=no`（secureblue `3504d3a`） | `systemd-ssh-generator` 会在本地 socket 上再开一个 sshd，在虚拟机里还会开在 vsock 上，都不经过防火墙。从那里登录时地址是 `UNKNOWN`，fail2ban 封不了。VM：本地 socket 没有了，22 端口照常登录；vsock 没测 |
 | 应用，omen15：电源 udev 规则匹配 `POWER_SUPPLY_TYPE=="Mains"`（cachyos `c8e575b`） | USB-C 口和无线鼠标也会上报 `POWER_SUPPLY_ONLINE`，插着电源也可能被切到电池模式 |
-| 应用，omen15：NetworkManager 保留 `CAP_KILL`，去掉 `open_by_handle_at`（secureblue `9c174b5`、`0b917dc`） | 跟随这份沙箱的来源单元。VM：在沙箱里有线 DHCP、WPA2 连接、保存配置都正常 |
-| 移除：hdparm 规则（cachyos `f7add6a`） | `ATTRS{id/bus}` 不存在，规则从未匹配 |
+| 应用，omen15：声卡出现时再查一次电源适配器（cachyos `20-audio-pm.rules`） | 开机时适配器可能先出现，它的事件那时已经过去了。VM，适配器先出现、插着电源：`power_save` 原先停在 1，现在是 0。omen15 上谁先出现还不知道 |
+| 应用，omen15：NetworkManager 保留 `CAP_KILL`（secureblue `9c174b5`） | 没有它，热点关掉后 dnsmasq 仍在运行。VM：原先第二次开热点报 address already in use，现在可以反复开关。沙箱里有线 DHCP、WPA2 连接、保存配置也都正常 |
+| 移除：hdparm 规则（cachyos `f7add6a`） | `ATTRS{id/bus}` 不存在，规则从未匹配。cachyos 把它改对了；这里没有主机用 ATA 机械硬盘 |
 | 移除：dnscrypt 32 个解析器名中的 15 个 | 11 个已不在列表里（Mullvad `e1fe953`、dns0、Quad9 5053 端口）；4 个是 `*-ecs-*`，会把客户端网段发给权威服务器 |
 | 移除：ananicy-cpp | VM，nice 值依次为“没有专属规则的游戏 / 编译任务 / niri 直接启动的应用”：有 ananicy 时 −4 / −4 / −12，没有时 −10 / 0 / 0。子进程继承 nice，而 GameMode 只从 0 开始调。该游戏与 niri 启动的满载应用抢 CPU 时分到的份额：`scx_lavd` 下 35.7 % → 62.2 %，内核自带调度器下 14.5 % → 90.1 %。CachyOS 也不建议两者同时用 |
 | 采用，桌面：`nix.daemonCPUSchedPolicy="idle"`（nixpkgs 选项） | VM，两个构建与用户会话里两个满载进程抢 CPU 时构建拿走的份额：`scx_lavd` 下 49.8 % → 33.7 %。内核自带调度器下仍有 47.0 %：这个策略只在同一个 cgroup 内排序，而构建在 `system.slice` 里；单独放进一个 idle 的顶层 slice 会降到 0.3 % |
 | 保留：`bdev_allow_write_mounted=0`（Kicksecure 在 `1a71a3e` 去掉） | 对方理由：已挂载文件系统无法在线扩容。需要时去掉该参数启动一次 |
+| 不采纳：给 NetworkManager 的 `CAP_DAC_READ_SEARCH`（secureblue `0b917dc`） | 用来读导入的 OpenVPN 配置里的证书；这里没装任何 VPN 插件。那个提交里的 `open_by_handle_at` 过滤只是用来抵消这个 capability |
 | 不采纳：`vm.mmap_rnd_bits=30`（secureblue `340af97`） | 只在某个游戏的反作弊不接受 32 时才需要 |
 | 不采纳：移除 NVIDIA USB/UCSI 功能（bazzite `ac342b8`） | 需要 omen15 上 `lspci -d 10de:` 的输出 |
 | 不采纳：检查有没有用 Flatpak 装的浏览器（secureblue `f658f0e`） | 是检查项，不是设置。Flatpak 的 seccomp 过滤器拒绝 `unshare`、`chroot` 和新建用户命名空间，浏览器自己的沙箱会少掉这一层 |
