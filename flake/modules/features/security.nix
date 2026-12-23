@@ -182,7 +182,7 @@
           "kernel.perf_cpu_time_max_percent" = lib.mkOverride 950 1;
           # 限制 perf 最大采样速率（对所有用户生效），进一步阻断计时侧信道（securix R9）
           "kernel.perf_event_max_sample_rate" = lib.mkOverride 950 1;
-          # kernel.sysrq 在 core.nix（176：仅 sync/remount-ro/reboot），不再重复定义
+          # kernel.sysrq 已在 core.nix 设为 246（仅启用安全子集，非全量），不再重复定义
           # Core dump 文件名带 PID，防止竞态覆盖攻击
           "kernel.core_uses_pid" = lib.mkOverride 950 1;
           # 禁止程序使用内存最低的 64KB 地址 (防止 NULL 指针解引用攻击)
