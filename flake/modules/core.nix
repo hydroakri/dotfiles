@@ -123,13 +123,6 @@
       info.enable = lib.mkDefault false;
     };
     networking.firewall = {
-      allowedUDPPortRanges = [
-        {
-          from = 7400;
-          to = 7500;
-        }
-        # DDS 默认发现端口 allow multi-cast
-      ];
       extraCommands = ''
         # --- IPv4 组播规则 ---
         iptables -A nixos-fw -d 224.0.0.0/4 -p udp -j nixos-fw-accept

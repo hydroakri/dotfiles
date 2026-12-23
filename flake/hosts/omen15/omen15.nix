@@ -139,6 +139,7 @@
     content = ''
       # 格式: <email> <public_key>
       24475059+hydroakri@users.noreply.github.com sk-ssh-ed25519@openssh.com AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tAAAAIORKNKURAriDLXiBpCKeuc3aBcIkQJy32I+sOpwMaWUmAAAABHNzaDo= hydroakri
+      24475059+hydroakri@users.noreply.github.com sk-ssh-ed25519@openssh.com AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tAAAAIAw4ah1WaneMXXpgSwKQ43GLuLDg+7FQOzg6+Sw0JgqIAAAABHNzaDo= nitrokey
       24475059+hydroakri@users.noreply.github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPYQdA9KBa2n2xrSk4cr5dYhbLgsUl3vPtc+qjdcIotE ${config.sops.placeholder.email}
     '';
     mode = "0444";
@@ -181,15 +182,6 @@
       extraConfig = ''
         timeout: no
       '';
-      # Placeholders: the paths and GUID belong to the previous disk and need updating.
-      extraEntries = ''
-        /Windows
-            protocol: efi
-            path: boot():/EFI/Microsoft/Boot/bootmgfw.efi
-        /macOS (OpenCore)
-            protocol: efi
-            path: guid(a2410551-d3da-468a-a70d-2f9406029105):/EFI/BOOT/BOOTx64.efi
-      '';
     };
   };
   # The LUKS unlock is the boot-time authentication; do not enable this without it.
@@ -205,8 +197,6 @@
   environment.etc."nixos/nbfc.json".text = builtins.toJSON {
     SelectedConfigId = "HP OMEN Laptop 15-en0xxx";
   };
-  # Enable DHCP by default for network interfaces
-  networking.useDHCP = lib.mkDefault true;
   networking.networkmanager = {
     wifi.backend = "wpa_supplicant";
   };
@@ -216,8 +206,15 @@
     29120
   ];
   networking.firewall.allowedUDPPorts = [
-    21301
+    26701
     29120
+  ];
+  # ROS 2 DDS discovery and data for domains 0-0 (multicast needs these open)
+  networking.firewall.allowedUDPPortRanges = [
+    {
+      from = 7400;
+      to = 7500;
+    }
   ];
   systemd.services.nbfc_service = {
     # nbfc-linux fancontrol
@@ -249,12 +246,6 @@
     (pkgs.callPackage "${inputs.strata}/package.nix" { })
     # pkgs.winboat
   ];
-  services.sunshine = {
-    enable = false;
-    autoStart = true;
-    capSysAdmin = true;
-    openFirewall = true;
-  };
   services.udev.extraRules = ''
     # ArbotiX-M robocontroller (FT232R USB-UART bridge) -> /dev/ttyUSB*
     SUBSYSTEM=="tty", ATTRS{idVendor}=="0403", ATTRS{idProduct}=="6001", MODE="0666"
