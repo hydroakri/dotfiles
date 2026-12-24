@@ -463,7 +463,6 @@ Reviewed and kept by the owner's decision
 | rpi4-switch: shaper at 98/23 Mbit | The plan is about 100/20. The limit only works below the real rate: lower 23 if the upload measures less |
 | omen15: `SYSTEMD_SULOGIN_FORCE=1` on `rescue`/`emergency` | The way in when it does not boot. With a locked root account it skips the password. VM: Enter alone gives a root shell in emergency mode; with a root password set it asks for it |
 | omen15: `hardware.amdgpu.overdrive` | LACT needs it to set power limits; its default feature mask turns off GFXOFF and stutter mode, which save power at idle |
-| omen15: ananicy-cpp | VM, nice value of a game without its own rule / a compile job / an app started by niri: −4 / −4 / −12 with it, −10 / 0 / 0 without. CPU share of that game against a busy app started by niri, under `scx_lavd`: 35.7 % with it, 62.2 % without. CachyOS advises against running it together with GameMode |
 | omen15: `nix.daemonCPUSchedPolicy` stays `other` | `idle`, VM under `scx_lavd`: the share that two builds take from two busy processes falls from 49.8 % to 33.7 % |
 | omen15: CAKE on Wi-Fi | Without a bandwidth limit the queue builds in the driver, below CAKE |
 | omen15: dnscrypt-proxy | With `singbox.dns` nothing forwards to it, but it probes every resolver outside the tunnel |
@@ -480,6 +479,7 @@ Open items
 | Rollout | oci → rpi4-switch → omen15; on oci first `nh os test`, which a reboot reverts |
 | rpi4-switch shaper | Runs for the first time. VM: a switch does not start the new units, because their device already exists; reboot or `systemctl start sqm-wan sqm-lan`. Then measure both directions |
 | omen15: power profile, `ethtool eno1`, dGPU runtime suspend | Only observable on the machine |
+| omen15: ananicy-cpp | Not decided, stays on. VM, nice value of a game without its own rule / a compile job / an app started by niri: −4 / −4 / −12 with it, −10 / 0 / 0 without. CPU share of that game against a busy app started by niri, under `scx_lavd`: 35.7 % with it, 62.2 % without. CachyOS advises against running it together with GameMode |
 | omen15: LACT settings | `/etc/lact` is not in the preserved list: what is set there is lost at reboot |
 | omen15: leftovers in the persistent path | `unbound`, `docker`, `libvirt`, `cloudflare-warp`, `cni` and the RSA host key are no longer mounted; look inside (`libvirt` may hold VM disks), then delete by hand |
 | Alerts | A failed backup unit alerts nobody (no `OnFailure` anywhere) |

@@ -432,7 +432,6 @@ OpenBSD、Tails(共 9 个)。过程/工具类记录(修的 bug、查过但没结
 | rpi4-switch：限速 98/23 Mbit | 宽带约 100/20。限速低于实际速率才起作用：实测上行更低时要把 23 调低 |
 | omen15：`rescue`/`emergency` 的 `SYSTEMD_SULOGIN_FORCE=1` | 启动不了时的入口。root 被锁定时它会跳过密码。VM：紧急模式下只按回车就得到 root shell；设了 root 密码时会询问密码 |
 | omen15：`hardware.amdgpu.overdrive` | LACT 设功耗上限需要它；它的默认 feature mask 关掉 GFXOFF 和 stutter 模式，这两个是空闲时省电用的 |
-| omen15：ananicy-cpp | VM，nice 值依次为“没有专属规则的游戏 / 编译任务 / niri 直接启动的应用”：开着时 −4 / −4 / −12，关掉时 −10 / 0 / 0。该游戏与 niri 启动的满载应用抢 CPU 时分到的份额（`scx_lavd`）：开着 35.7 %，关掉 62.2 %。CachyOS 不建议它和 GameMode 同时用 |
 | omen15：`nix.daemonCPUSchedPolicy` 仍为 `other` | 改成 `idle`，VM，`scx_lavd`：两个构建从两个满载进程那里拿走的份额从 49.8 % 降到 33.7 % |
 | omen15：Wi-Fi 上的 CAKE | 没有设带宽上限时，队列堆在驱动里，在 CAKE 下面 |
 | omen15：dnscrypt-proxy | 开了 `singbox.dns` 后没有人转发给它，它却在隧道外探测每个解析器 |
@@ -449,6 +448,7 @@ OpenBSD、Tails(共 9 个)。过程/工具类记录(修的 bug、查过但没结
 | 部署顺序 | oci → rpi4-switch → omen15；oci 先用 `nh os test`，重启即还原 |
 | rpi4-switch 限速 | 第一次真正运行。VM：切换系统时不会启动这两个新 unit，因为设备早已存在；要重启，或 `systemctl start sqm-wan sqm-lan`。之后测一次上下行 |
 | omen15：电源档位、`ethtool eno1`、独显运行时挂起 | 只能在本机观察 |
+| omen15：ananicy-cpp | 还没决定，先照旧开着。VM，nice 值依次为“没有专属规则的游戏 / 编译任务 / niri 直接启动的应用”：开着时 −4 / −4 / −12，关掉时 −10 / 0 / 0。该游戏与 niri 启动的满载应用抢 CPU 时分到的份额（`scx_lavd`）：开着 35.7 %，关掉 62.2 %。CachyOS 不建议它和 GameMode 同时用 |
 | omen15：LACT 设置 | `/etc/lact` 不在保留列表里：在里面改的设置重启后丢失 |
 | omen15：持久化路径里的残留 | `unbound`、`docker`、`libvirt`、`cloudflare-warp`、`cni` 和 RSA 主机密钥不再挂载；先看内容（`libvirt` 里可能有虚拟机磁盘），再手动删除 |
 | 告警 | 备份 unit 失败时没有告警（全仓库没有 `OnFailure`） |
