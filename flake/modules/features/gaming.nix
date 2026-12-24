@@ -43,7 +43,6 @@
         ioprio = 0;
         reaper_freq = 5;
         desiredgov = "performance";
-        desiredprof = "performance";
         igpu_desiredgov = "powersave";
         igpu_power_threshold = 0.3;
         softrealtime = "off";
@@ -51,9 +50,21 @@
         disable_splitlock = 1;
       };
       supervisor.require_supervisor = 0;
+      # GameMode has no platform-profile key; the unit below holds one through power-profiles-daemon.
+      custom = lib.mkIf config.services.power-profiles-daemon.enable {
+        start = "${config.systemd.package}/bin/systemctl --user start gamemode-power-profile.service";
+        end = "${config.systemd.package}/bin/systemctl --user stop gamemode-power-profile.service";
+      };
     };
   };
   environment.sessionVariables.WINEFSYNC = lib.mkDefault "1";
+  # A hold, not `set`: power-profiles-daemon restores the previous profile when the unit stops.
+  systemd.user.services.gamemode-power-profile =
+    lib.mkIf config.services.power-profiles-daemon.enable
+      {
+        description = "Hold the performance power profile while GameMode is active";
+        serviceConfig.ExecStart = "${config.services.power-profiles-daemon.package}/bin/powerprofilesctl launch -p performance -r GameMode ${pkgs.coreutils}/bin/sleep infinity";
+      };
   users.groups.gamemode = { };
 
   services.scx-loader = {
