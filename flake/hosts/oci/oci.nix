@@ -276,6 +276,7 @@
     services.smartd.enable = false;
     modules.server.tunedProfile = "virtual-guest";
     nixpkgs.hostPlatform = "aarch64-linux";
+    # Boot loader configuration for RPi4
     boot.loader = {
       systemd-boot = {
         enable = true;
@@ -1157,7 +1158,7 @@
         };
         # 用「MC Mod 篩選與滾動更新標準」(存在 memory,
         # feedback_mc_mod_selection_standard.md)篩出的 Fabric+26.3 完整通過清單,
-        # 含遞迴解出的全部 required 依賴。清單/風險畫像細節見 minecraft.md。
+        # 含遞迴解出的全部 required 依賴。清單/風險畫像細節見 README 第 8 節。
         symlinks = {
           # -- 效能/伺服器管理 --
           "mods/lithium.jar" = pkgs.fetchurl {
@@ -1434,6 +1435,7 @@
           "-Xms8G"
           "-Xmx8G"
           "-XX:+UseZGC"
+          "-XX:+ZGenerational"
           "-XX:+UnlockExperimentalVMOptions"
           "-XX:+UnlockDiagnosticVMOptions"
           "-XX:+AlwaysActAsServerClassMachine"
@@ -1524,6 +1526,12 @@
         # 不带 includeSubDomains——一旦被浏览器缓存很难撤销，会波及 *.hydroakri.cc
         # 下所有子域，不只是这几个已知在用的，先只做本域名的强制 HTTPS。
         add_header Strict-Transport-Security "max-age=31536000" always;
+
+        # recommendedTlsSettings 不含 OCSP stapling，这里手动补上
+        ssl_stapling on;
+        ssl_stapling_verify on;
+        resolver 1.1.1.1 8.8.8.8 valid=300s;
+        resolver_timeout 5s;
 
         set_real_ip_from 127.0.0.1;
         set_real_ip_from ::1;

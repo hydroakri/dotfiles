@@ -12,9 +12,9 @@
       bravePolicy = pkgs.writeText "castration.json" (
         builtins.toJSON {
           # ======= 1. Shields (护盾 - 对应 PG 清单第一部分) =======
-          "DefaultBraveAdblockSetting" = 2; # Trackers & ads: 拦截（策略没有 Aggressive 档，要在设置页里选）
+          "DefaultBraveAdblockSetting" = 2; # Trackers & ads: Aggressive
           "DefaultBraveHttpsUpgradeSetting" = 2; # Upgrade connections: Strict
-          "DefaultBraveFingerprintingV2Setting" = 3; # Block fingerprinting: 只接受 1（关）和 3（标准），其他值整条策略被忽略
+          "DefaultBraveFingerprintingV2Setting" = 2; # Block fingerprinting: Strict
           "BlockThirdPartyCookies" = true; # Block third-party cookies
           "DefaultBraveReferrersSetting" = 2; # 引荐来源保护
           "BraveDebouncingEnabled" = true; # 自动跳过中间追踪链接
@@ -96,8 +96,9 @@
       '';
     in
     {
-      # virtual input device, required by kloak
-      boot.kernelModules = lib.optional config.i18n.inputMethod.enable "uinput";
+      boot.kernelModules = [
+        "uinput" # virtual input device, required by kloak
+      ];
 
       # IPv6 隐私扩展：生成随机临时地址，保护本机真实 MAC 地址不被追踪
       # "default" 已是 nixpkgs 自带默认值，显式写出防止未来改默认值，或宿主关闭

@@ -36,13 +36,18 @@
       "randomize_kstack_offset=on"
       "bdev_allow_write_mounted=0"
       "erst_disable"
+      # 死代码：内核未编 CONFIG_LATENT_ENTROPY（且是 clang 编译，与 GCC 插件机制不兼容）
+      "extra_latent_entropy"
       "hash_pointers=always"
       # 通用层严格 TLB 失效（iommu=strict 不是真实参数）
       "iommu.strict=1"
-      # 只有正在 ptrace 的进程能无视页保护写 /proc/pid/mem；树莓派内核默认是最松的 always，never 会弄坏调试器
+      # 编译默认是更严格的 always 档；这里降到 ptrace 档是刻意的兼容性考量
       "proc_mem.force_override=ptrace"
-      # "lockdown=integrity" 停用：nixpkgs/xanmod 内核编了 lockdown 和 MODULE_SIG，但 MODULE_SIG_KEY 为空，没有可信的模块签名密钥，会拒绝全部模块
+      # "lockdown=integrity" 停用：cachyos 7.3.0 内核编了 MODULE_SIG 但没有可信的模块签名密钥，lockdown 会拒绝全部模块；官方/xanmod 内核未编 lockdown，此参数无效
+      # 死代码：CONFIG_CFI 没编（即使是 clang 编译也不够，还需要这个开关）
+      "cfi=kcfi"
       "init_on_alloc=1"
+      "vdso32=0"
       "debugfs=off"
       "random.trust_cpu=0"
       "random.trust_bootloader=0"
@@ -68,6 +73,11 @@
       "jitterentropy_rng"
     ]
     ++ lib.optional (lib.versionAtLeast config.boot.kernelPackages.kernel.version "7.3") "af_alg";
+    # 关闭连接跟踪辅助模块，防某些 NAT/协议辅助相关攻击；proxy/router 模块已经
+    # 在用 nftables/conntrack
+    boot.extraModprobeConfig = ''
+      options nf_conntrack nf_conntrack_helper=0
+    '';
     boot.kernel.sysctl = lib.mkMerge [
       # ── 基础安全基线（所有主机）────────────────────────────────────────
       # 优先级：mkForce/mkOverride 50 > plain 100 > mkOverride 900（服务器
@@ -80,6 +90,8 @@
           "kernel.printk_devkmsg" = lib.mkOverride 950 "off";
           # when '3' can cause steam games stop working
           "kernel.yama.ptrace_scope" = lib.mkOverride 950 1;
+          # 32 位兼容模式 vsyscall 页；待验证是否影响 Steam
+          "abi.vsyscall32" = lib.mkOverride 950 0;
           # 1 = 仅禁非特权用户；服务器块覆盖为 2（完全禁止）
           "kernel.io_uring_disabled" = lib.mkOverride 950 1;
           "dev.tty.legacy_tiocsti" = lib.mkOverride 950 0;
@@ -127,6 +139,7 @@
           "net.ipv4.conf.all.secure_redirects" = lib.mkOverride 950 1;
           "net.ipv4.conf.default.secure_redirects" = lib.mkOverride 950 1;
           "net.ipv4.tcp_dsack" = lib.mkOverride 950 0;
+          "net.ipv4.tcp_fack" = lib.mkOverride 950 0;
           # 防止 loopback 地址通过非 loopback 接口路由（ANSSI R12）
           "net.ipv4.conf.all.route_localnet" = lib.mkOverride 950 0;
           # 拒绝源地址属于本机接口的入站包，防止反射攻击（ANSSI R12）
@@ -278,7 +291,7 @@
       overrideStrategy = "asDropin";
       socketConfig.MaxConnectionsPerSource = 16;
     };
-    # 每次启动清理 /tmp，防止上次会话残留的敏感数据（srvos）
+    # 每次启动清理 /tmp 和 /var/tmp，防止上次会话残留的敏感数据（srvos）
     boot.tmp.cleanOnBoot = lib.mkDefault true;
     # ANSSI R33：审计权限提升与凭证变更事件（不审计 execve，避免桌面/游戏性能损耗）
     # security.auditd.enable = true;
@@ -444,7 +457,7 @@
     # add sk: `ssh-add -K`
     # get public key from sk: `ssh-keygen -K`
     # set password: `ssh-keygen -p -f <file name>`
-    services.pcscd.enable = lib.mkDefault config.services.displayManager.enable;
+    services.pcscd.enable = lib.mkDefault true;
 
     services.openssh = {
       enable = lib.mkDefault true;

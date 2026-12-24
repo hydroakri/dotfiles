@@ -46,11 +46,6 @@
         "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPYQdA9KBa2n2xrSk4cr5dYhbLgsUl3vPtc+qjdcIotE"
         "sk-ssh-ed25519@openssh.com AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tAAAAIAw4ah1WaneMXXpgSwKQ43GLuLDg+7FQOzg6+Sw0JgqIAAAABHNzaDo= nitrokey"
       ];
-      # The LAN port is a USB NIC, and usbguard blocks everything plugged in after boot. match-all: a device that also
-      # has a keyboard or storage interface stays blocked.
-      usbguardRules = ''
-        allow with-interface match-all { 02:*:* 0a:*:* ff:*:* }
-      '';
     };
     modules = {
       networking.sqm = {

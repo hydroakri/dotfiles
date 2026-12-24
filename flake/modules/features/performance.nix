@@ -23,6 +23,7 @@ in
   config = {
     boot.kernelParams = [
       # performance
+      "lru_gen_enabled=1"
       "zswap.enabled=0"
       "transparent_hugepage=madvise"
       "rcupdate.rcu_normal_after_boot=1"
@@ -48,6 +49,7 @@ in
       # Network (common)
       "net.core.default_qdisc" = lib.mkOverride 950 "cake";
       "net.ipv4.tcp_congestion_control" = lib.mkOverride 950 "bbr";
+      "net.ipv4.tcp_low_latency" = lib.mkOverride 950 1;
       # mkOverride 900: intentionally overrides security.nix's mkOverride 950
       # (TCP timestamps traded for performance here).
       "net.ipv4.tcp_timestamps" = lib.mkOverride 900 1;
@@ -71,6 +73,7 @@ in
       "net.ipv4.tcp_keepalive_probes" = lib.mkOverride 950 6;
       "net.ipv4.tcp_mtu_probing" = lib.mkOverride 950 1;
       "net.ipv4.tcp_sack" = lib.mkOverride 950 1;
+      "net.ipv4.tcp_adv_win_scale" = lib.mkDefault (-2);
       "net.ipv4.tcp_notsent_lowat" = lib.mkDefault 16384;
       # 内存压力下主动收缩接收窗口而非仅停止增长；新内核选项(6.x+)，无明显下行
       "net.ipv4.tcp_shrink_window" = lib.mkDefault 1;
@@ -182,10 +185,8 @@ in
         };
       };
     };
-    # KSM 只合并 madvise(MADV_MERGEABLE) 的内存，QEMU 之外没有程序用；去重本身是跨客户机侧信道
-    hardware.ksm.enable = lib.mkDefault config.virtualisation.libvirtd.enable;
-    # LVFS 固件只面向 x86 整机；云主机和树莓派没有可更新的设备
-    services.fwupd.enable = lib.mkDefault pkgs.stdenv.hostPlatform.isx86_64;
+    hardware.ksm.enable = lib.mkDefault true;
+    services.fwupd.enable = lib.mkDefault true;
     services.fstrim = {
       enable = lib.mkDefault true;
       interval = lib.mkDefault "daily";

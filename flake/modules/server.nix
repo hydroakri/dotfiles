@@ -11,6 +11,7 @@
   };
 
   config = {
+    boot.kernelParams = [ "preempt=voluntary" ];
     # 远程机器没有人守控制台：挂载失败时继续启动、保留 SSH，而不是停在 emergency shell
     systemd.enableEmergencyMode = lib.mkDefault false;
     # 服务器无摄像头/Thunderbolt 硬件；桌面（omen15）保留这些驱动，故不放共享黑名单（secureblue server）

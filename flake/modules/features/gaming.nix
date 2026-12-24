@@ -81,8 +81,6 @@
     };
   };
 
-  # Game servers are hosted on this machine; 27036 and 27037 are Steam Remote Play, 27040 its local transfers,
-  # 53317 LocalSend. Steam runs as a Flatpak, so programs.steam.*.openFirewall above opens nothing.
   networking.firewall = {
     allowedTCPPorts = [
       5222

@@ -10,6 +10,7 @@
   config = lib.mkMerge [
     (lib.mkIf config.modules.amd.rocm {
       hardware.graphics.extraPackages = [ pkgs.rocmPackages.clr.icd ];
+      hardware.graphics.extraPackages32 = [ pkgs.rocmPackages.clr.icd ];
     })
     {
       hardware.amdgpu.overdrive.enable = lib.mkDefault true;

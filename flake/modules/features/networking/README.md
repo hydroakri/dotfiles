@@ -243,7 +243,6 @@
 | DHCP | `dhcp.enable`：dnsmasq 仅做 DHCP/RA（`port=0`，不提供 DNS），绑定第一个 LAN 接口，默认范围 `<LAN 前缀>.10,.100,24h`；`port=0` 时 dnsmasq 不会把自己通告为 DNS，故显式下发 `option:dns-server,<lan.ipv4Address>`（指向本机解析器）；关闭 `resolved`。 |
 | NAT | `nat.enable`：`networking.nat`，外部接口为 WAN（VLAN 时为 VLAN 接口）。 |
 | MSS | `mssClamping.enable`：mangle `POSTROUTING` 加 `TCPMSS`；`mss = null` 时 `--clamp-mss-to-pmtu`，IPv4 和 IPv6 都加；给定数值时只加 IPv4（IPv6 头多 20 字节，同一个值不通用）。 |
-| WAN → LAN | 不过滤：FORWARD 默认策略是 ACCEPT，`networking.nat` 只处理 IPv4 映射。局域网设备有公网 IPv6 地址，公网可以主动连它们的任何监听端口（BT 入站靠这个），能挡的只有设备自己的防火墙。 |
 | 断言 | DHCP 或 NAT 启用时 `lan.interfaces` 不能为空。 |
 | sysctl/tuned | `ip_forward` 及 IPv6 forwarding 置 1（`mkOverride 950`）；tuned profile `network-latency`（`mkOverride 900`，仍可被 `modules.server.tunedProfile` 覆盖）；`checkReversePath` 为 `mkDefault false`。 |
 
@@ -253,7 +252,7 @@
 |---|---|
 | `rpi4-switch` 子网路由器 | `services.tailscale`：`extraUpFlags` 只在登录时运行，所以只放 `--login-server`；`--advertise-routes=192.168.10.0/24` 和 `--accept-dns=false` 放 `extraSetFlags`（每次启动重放）；`useRoutingFeatures = "server"` 显式声明转发。路由要在 headscale 里 `approve-routes`。 |
 | `rpi4-switch` 防火墙 | 对 WAN 放行 TCP 22、UDP 41641（`openFirewall`）；LAN 接口信任。tailnet 入站**不被** NixOS 防火墙过滤（实测：TCP 53 不在放行列表中，tailnet 内两台机器仍能连上）；暴露面靠各服务自己的认证：sshd 只认公钥、unbound 的 `access-control` 拒绝 `100.64.0.0/10`、HA 自带登录。DHCPv6 回包由 NixOS 防火墙内置规则处理，未单独声明端口。 |
-| `oci` 的 `--accept-routes` | `extraSetFlags`，使 oci 能经 Pi 访问 `192.168.10.0/24`。不用 `useRoutingFeatures = "client"`：它把反向路径过滤放松为 `loose`。两端 `rp_filter=1` 也实测可用（网络命名空间里的真实 tailscaled 与 headscale）；目前实际生效值是 `2`。 |
+| `oci` 的 `--accept-routes` | `extraSetFlags`，使 oci 能经 Pi 访问 `192.168.10.0/24`。不用 `useRoutingFeatures = "client"`：它把反向路径过滤放松为 `loose`，实测不需要。 |
 | 使用方 | 在 LAN 外的节点才开 accept-routes；LAN 内节点开启会与本地网段冲突。 |
 | 验证范围 | oci 到 HA（8123）、LIFX（`192.168.10.85`）、LAN 内另一台主机（22）TCP 通；手机未测。 |
 

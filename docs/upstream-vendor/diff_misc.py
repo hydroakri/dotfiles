@@ -6,8 +6,8 @@ conf.d (INI), and tmpfiles.d. Kernel-build config (Kconfig, kernelParams,
 dracut, grub.d) is deliberately out of scope entirely — see
 docs/upstream-settings.md's "Kernel Kconfig" row: acting on a Kconfig
 finding means maintaining kernel patches/build overrides, not a one-line
-Nix change, and this repo runs stock nixpkgs kernels rather than any of
-these distros' kernel, so it's not worth automating at any level.
+Nix change, and this repo already builds its own CachyOS kernel rather than
+any of these distros' kernel, so it's not worth automating at any level.
 
 Every category that has a real counterpart in this repo's
 flake/modules/features/*.nix gets a matched (match/DIFFERS/not-ported)

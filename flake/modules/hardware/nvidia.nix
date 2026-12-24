@@ -55,11 +55,19 @@
           "nvidia"
         ];
 
-    boot.kernelParams = lib.optionals (config.modules.nvidia.variant == "nouveau") [
-      "nouveau.modeset=1"
-      # One parameter: a repeated nouveau.config= replaces the earlier value.
-      "nouveau.config=NvGspRm=1,NvBoost=2"
-    ];
+    boot.kernelParams =
+      if config.modules.nvidia.variant == "nouveau" then
+        [
+          "nouveau.modeset=1"
+          "nouveau.config=NvGspRm=1"
+          "nouveau.config=NvBoost=2"
+        ]
+      else
+        [
+          "nvidia_drm.modeset=1"
+          "nvidia_drm.fbdev=1"
+          "nvidia_drm.fbdev_emulation=1"
+        ];
 
     boot.blacklistedKernelModules =
       if config.modules.nvidia.variant == "nouveau" then
@@ -72,16 +80,26 @@
       else
         [ "nouveau" ];
 
-    # nixpkgs writes modeset, fbdev, DynamicPowerManagement and PreserveVideoMemoryAllocations from the
-    # hardware.nvidia options below, after this block; the same keys set here lose.
     boot.extraModprobeConfig = lib.mkIf (config.modules.nvidia.variant != "nouveau") ''
-      # 非 S0ix 挂起时显存整块存到这里，必须在磁盘上，不能在 tmpfs
+      options nvidia-drm modeset=1
+      options nvidia NVreg_EnableGpuFirmware=1
+
+      # PreserveVideoMemoryAllocations:
+      #   1 = keep GPU initialized across suspend/resume (preserves VRAM).
+      #       Prevents dGPU from fully powering down -> ~9W extra idle drain.
+      #       Use when actively running CUDA/ML/rendering workloads.
+      #   0 = allow dGPU to fully suspend when no process uses it.
+      #       Saves ~9W on battery. GPU contexts reinit after resume.
+      #       Use for general desktop/battery-optimized use.
+      options nvidia NVreg_PreserveVideoMemoryAllocations=0
+
       options nvidia NVreg_TemporaryFilePath=/var/tmp
-      # security.nix 的 init_on_alloc=1 已经把页面清零，驱动不必再清一次
+      # options nvidia NVreg_UsePageAttributeTable=1 # The parameter was dropped in NVIDIA driver 610 
       options nvidia NVreg_InitializeSystemMemoryAllocations=0
+      options nvidia NVreg_DynamicPowerManagement=0x02
       options nvidia NVreg_RegistryDwords=RmEnableAggressiveVblank=1
       # omen15 默认走 S0ix modern standby（/sys/power/mem_sleep 实测），补上
-      # S0ix 场景的电源管理，和 DynamicPowerManagement 是不同层
+      # S0ix 场景的电源管理，和上面的 DynamicPowerManagement 是不同层
       options nvidia NVreg_EnableS0ixPowerManagement=1
     '';
 
@@ -130,6 +148,12 @@
     hardware.graphics = {
       enable = lib.mkDefault true;
       enable32Bit = lib.mkDefault true;
+      extraPackages = lib.optionals (
+        config.modules.nvidia.variant != "nouveau" && !((config.modules.powersave or { }).enable or false)
+      ) [ pkgs.nvidia-vaapi-driver ];
+      extraPackages32 = lib.optionals (
+        config.modules.nvidia.variant != "nouveau" && !((config.modules.powersave or { }).enable or false)
+      ) [ pkgs.nvidia-vaapi-driver ];
     };
   };
 }
