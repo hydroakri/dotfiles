@@ -21,7 +21,8 @@
           "BraveGlobalPrivacyControlEnabled" = true; # 开启 GPC (Global Privacy Control)
 
           # ======= 2. 隐私与安全 (对应 PG 清单第二部分) =======
-          "DefaultJavaScriptOptimizersSetting" = 2; # Don’t allow JS optimizer compilers
+          # Don’t allow JS optimizer compilers：重 JS 的网页会变慢，放行的站点写进 JavaScriptOptimizerAllowedForSites
+          "DefaultJavaScriptOptimizerSetting" = 2;
           "WebRtcIPHandling" = "disable_non_proxied_udp"; # WebRTC IP Policy: Disable non-proxied UDP
           "BraveDeAmpEnabled" = true; # Auto-redirect AMP pages
           "BraveTrackingQueryParametersFilteringEnabled" = true; # Auto-redirect tracking URLs
