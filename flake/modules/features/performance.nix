@@ -214,10 +214,11 @@ in
       package = pkgs.ananicy-cpp;
       rulesProvider = pkgs.ananicy-rules-cachyos;
     };
-    services.journald.settings.Journal = lib.mkDefault {
-      SystemMaxUse = "64M";
-      ForwardToWall = false;
-      Storage = "persistent";
+    # 逐键 mkDefault：整个 attrset 用一个 mkDefault 时，任何模块以普通优先级写了其中一个键，其余键全部丢失
+    services.journald.settings.Journal = {
+      SystemMaxUse = lib.mkDefault "500M";
+      ForwardToWall = lib.mkDefault false;
+      Storage = lib.mkDefault "persistent";
     };
     # tcp_fastopen_key 不轮换的话内核会在启动时生成一个固定 key 一直用下去
     systemd.services."tcp-fastopen-rotate-key" = {
