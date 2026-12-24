@@ -353,95 +353,26 @@ OpenBSD、Tails(共 9 个)。过程/工具类记录(修的 bug、查过但没结
 
 已部署：只有 omen15（`switch` 两次，然后重启）。oci 和 rpi4-*：只做了求值。
 
-### 2026-12-23（12-14 以来的上游增量，加上对“求值后的配置到底做了什么”的审计）
-
-依据：四台主机求值后的配置、在用的三个内核的 `.config`、锁定版本的上游源码。"VM" 指导入真实模块的 NixOS 虚拟机测试（模拟 CPU，默认内核）。
+### 2026-12-23（同步上游变更，含之前复查漏掉的几条）
 
 各来源读到：cachyos `323f895`（12-19）、kicksecure `3e4f1da`（12-04）、secureblue `c471091`（12-22）、bazzite `7f9bea0`（12-20）、nix-mineral `53c01af`（12-16）、pop `5005796`（07-18）、grapheneos `05aebab`（12-20）、openbsd `33fcb27`（12-22）。没读：Tails，复查所在会话的网络白名单里没有它的 GitLab。
 
-用脚本和 omen15、oci 以及本文档比对过：secureblue、Kicksecure、CachyOS、Bazzite、Pop、GrapheneOS、nix-mineral 当前文件里的 69 个内核参数、161 个 sysctl、853 个屏蔽的模块。没有采用、这里以前也没记录的：
-
-| 组 | 为什么不用 |
-| --- | --- |
-| `l1d_flush`、`spec_store_bypass_disable`、`ssbd`、`spectre_bhi`、`tsx_async_abort`、`kvm.mitigate_smt_rsb`、`kvm.nx_huge_pages`、`kvm-intel.vmentry_l1d_flush` | 逐 CVE 参数，理由同 Kicksecure 那一组 |
-| `kvm_amd.sev*` | 服务器 CPU（EPYC）才有 |
-| `rd.shell=0` | 由 dracut 读取，NixOS 不用 dracut |
-| `loglevel=0`、`udev.log_level`、`rhgb` | 只影响控制台输出 |
-| nix-mineral 的 IPv6 与 `shared_media` sysctl | IPv6 那些会关掉 SLAAC |
-| GrapheneOS 的 conntrack、`bindv6only`、MD RAID、老旧/虚拟机驱动相关设置 | 用于它自己的服务器 |
-| `dev.cdrom.*`、`cros_charge_control`、`hid_logitech` | 光驱、Framework 笔记本、罗技方向盘 |
-
-上游变更
+"VM" 指导入真实模块的 NixOS 虚拟机测试（模拟 CPU，默认内核）。
 
 | 项 | 决定 / 依据 |
 | --- | --- |
-| 应用，全部主机：`login`、`su`、`doas` 的密码错误延迟（nix-mineral `0dbe074`） | 原先挂在 `system-login` 上，NixOS 没有服务 include 它。VM：输错密码后平均 4.4–4.7 s 才被拒绝，之前是 1.9–2.8 s（`pam_unix` 自己要求 2 s） |
-| 应用，全部主机：`systemd.ssh_auto=no`（secureblue `3504d3a`） | `systemd-ssh-generator` 会在本地 socket 上再开一个 sshd，在虚拟机里还会开在 vsock 上，都不经过防火墙。从那里登录时地址是 `UNKNOWN`，fail2ban 封不了。VM：本地 socket 没有了，22 端口照常登录；vsock 没测 |
-| 应用，omen15：电源 udev 规则匹配 `POWER_SUPPLY_TYPE=="Mains"`（cachyos `c8e575b`） | USB-C 口和无线鼠标也会上报 `POWER_SUPPLY_ONLINE`，插着电源也可能被切到电池模式 |
-| 应用，omen15：声卡出现时再查一次电源适配器（cachyos `20-audio-pm.rules`） | 开机时适配器可能先出现，它的事件那时已经过去了。VM，适配器先出现、插着电源：`power_save` 原先停在 1，现在是 0。omen15 上谁先出现还不知道 |
-| 应用，omen15：NetworkManager 保留 `CAP_KILL`（secureblue `9c174b5`） | 没有它，热点关掉后 dnsmasq 仍在运行。VM：原先第二次开热点报 address already in use，现在可以反复开关。沙箱里有线 DHCP、WPA2 连接、保存配置也都正常 |
-| 移除：hdparm 规则（cachyos `f7add6a`） | `ATTRS{id/bus}` 不存在，规则从未匹配。cachyos 把它改对了；这里没有主机用 ATA 机械硬盘 |
-| 移除：dnscrypt 32 个解析器名中的 15 个 | 11 个已不在列表里（Mullvad `e1fe953`、dns0、Quad9 5053 端口）；4 个是 `*-ecs-*`，会把客户端网段发给权威服务器 |
-| 移除：ananicy-cpp | VM，nice 值依次为“没有专属规则的游戏 / 编译任务 / niri 直接启动的应用”：有 ananicy 时 −4 / −4 / −12，没有时 −10 / 0 / 0。子进程继承 nice，而 GameMode 只从 0 开始调。该游戏与 niri 启动的满载应用抢 CPU 时分到的份额：`scx_lavd` 下 35.7 % → 62.2 %，内核自带调度器下 14.5 % → 90.1 %。CachyOS 也不建议两者同时用 |
-| 采用，桌面：`nix.daemonCPUSchedPolicy="idle"`（nixpkgs 选项） | VM，两个构建与用户会话里两个满载进程抢 CPU 时构建拿走的份额：`scx_lavd` 下 49.8 % → 33.7 %。内核自带调度器下仍有 47.0 %：这个策略只在同一个 cgroup 内排序，而构建在 `system.slice` 里；单独放进一个 idle 的顶层 slice 会降到 0.3 % |
+| 应用，全部主机：密码错误延迟从 `system-login` 改到 `login`（nix-mineral `0dbe074`，12-15） | NixOS 没有服务 include `system-login`。VM：`login` 输错密码后平均 4.7 s 才被拒绝，之前是 2.4 s（`pam_unix` 自己要求 2 s） |
+| 应用，全部主机：`systemd.ssh_auto=no`（secureblue `3504d3a`，02-15） | `systemd-ssh-generator` 会在本地 socket 上再开一个 sshd，在虚拟机里还会开在 vsock 上，都不经过防火墙。VM：本地 socket 没有了，22 端口照常登录；vsock 没测 |
+| 应用，全部主机：hdparm 规则改为匹配 `ENV{ID_BUS}=="ata"`，并跳过 USB 盘（cachyos `f7add6a`，09-22；`6bf8720`，09-24） | `ATTRS{id/bus}` 不存在，规则从未匹配。VM：现在对 SATA 机械硬盘生效，对 USB 盘不生效。目前没有主机用 ATA 机械硬盘 |
+| 应用，omen15：NetworkManager 保留 `CAP_KILL`（secureblue `9c174b5`，10-19） | 没有它，热点关掉后 dnsmasq 仍在运行。VM：原先第二次开热点报 address already in use，现在可以反复开关 |
+| 应用，omen15：声卡规则只认 `Mains` 电源，并在声卡出现时再查一次适配器（cachyos `c8e575b`，09-24） | USB-C 口和无线鼠标也会上报 `POWER_SUPPLY_ONLINE`。开机时适配器可能先出现，它的事件那时已经过去了。VM，适配器先出现、插着电源：`power_save` 原先停在 1，现在是 0。omen15 上谁先出现还不知道 |
 | 不采纳：`kernel.sysrq` 176（cachyos `323f895`，12-19） | REISUB 只剩 S、U、B：R 要 4 这一位，E 和 I 要 64 这一位，所以保持 246。代价，VM：在自动登录的 TTY 上按 SysRq+K 或 SysRq+E 会结束会话，`getty` 随即打开一个新的、未锁定的会话 |
 | 不采纳：`kvm-amd.nested=0`、`kvm-intel.nested=0`（secureblue `4ca4172`，10-01） | 客户机内就不能再跑 KVM、WSL2、Hyper-V 和 VBS；omen15 上保留这个能力 |
 | 保留：`bdev_allow_write_mounted=0`（Kicksecure 在 `1a71a3e` 去掉） | 对方理由：已挂载文件系统无法在线扩容。需要时去掉该参数启动一次 |
-| 不采纳：给 NetworkManager 的 `CAP_DAC_READ_SEARCH`（secureblue `0b917dc`） | 用来读导入的 OpenVPN 配置里的证书；这里没装任何 VPN 插件。那个提交里的 `open_by_handle_at` 过滤只是用来抵消这个 capability |
+| 不采纳：给 NetworkManager 的 `CAP_DAC_READ_SEARCH`（secureblue `0b917dc`） | 用来读导入的 OpenVPN 配置里的证书；这里没装任何 VPN 插件 |
 | 不采纳：`vm.mmap_rnd_bits=30`（secureblue `340af97`） | 只在某个游戏的反作弊不接受 32 时才需要 |
 | 不采纳：移除 NVIDIA USB/UCSI 功能（bazzite `ac342b8`） | 需要 omen15 上 `lspci -d 10de:` 的输出 |
-| 不采纳：检查有没有用 Flatpak 装的浏览器（secureblue `f658f0e`） | 是检查项，不是设置。Flatpak 的 seccomp 过滤器拒绝 `unshare`、`chroot` 和新建用户命名空间，浏览器自己的沙箱会少掉这一层 |
-
-没有起作用，或作用与本意不符的设置
-
-| 设置 | 事实 | 现在 |
-| --- | --- | --- |
-| `rescue`/`emergency` 的 `SYSTEMD_SULOGIN_FORCE=1` | root 被锁定时它会跳过密码。VM：紧急模式下只按回车就得到 root shell；设了 root 密码时会询问密码 | 移除；服务器设 `systemd.enableEmergencyMode=false`。VM：root 锁定时不再给 shell；数据盘缺失时 `multi-user.target` 和 sshd 仍能起来 |
-| journald `SystemMaxUse=64M`、`ForwardToWall=no`、`Storage=persistent`（全部主机，自 2026-09-05） | 整个 attrset 共用一个 `mkDefault`，被 nixpkgs 的 `Audit` 键压掉，三个都没生效 | 逐键 `mkDefault`。首次重启会把现有日志清到 64M |
-| oci、rpi4-switch 的 `rp_filter=1` | 生效值是 max(`all`, 接口)，而 systemd 把每个接口设成 2 | 用同一个 `conf.*` glob 设置；代理主机保持 2 |
-| conntrack `tcp_timeout_established`、`conntrack_max` | `net.netfilter.*` 在模块加载后才存在，晚于 `systemd-sysctl` | 提前加载 `nf_conntrack`。120 s 和 1800 s → 7440 s（RFC 5382 下限）：短值现在会真正生效，切断空闲的 IMAP、WebSocket、SSH 连接 |
-| rpi4-switch 的 `networking-sqm` | NetworkManager dispatcher 脚本，只在 `up` 事件时执行，而两个接口都在 `networkmanager.unmanaged` 里：CAKE 从未运行。VM：开机、链路断开再接上、重启 NetworkManager 之后仍是 `fq_codel`，而对受管接口脚本会执行 | 每个接口一个 systemd 单元，绑定到设备。VM：98/23 配置下行 590 → 84 Mbit/s、上行 21；重新插拔后恢复 |
-| `networking-tuning` 的 RPS/XPS 掩码 | 开机写一次，早于 USB 网卡出现 | `add` 和 `move` 事件的 udev 规则。VM：改名后的接口也生效 |
-| rpi4-switch 的 WAN → LAN 转发 | 内网主机有公网 IPv6 地址，没有任何过滤 | `modules.router.forwardFilter`，只放行 Motrix。VM：其他端口超时，去掉跳转规则后又能连上 |
-| MSS 钳制规则 | 只管 IPv4，且每次重载防火墙都多加一条 | 两个协议族都有，先删后加。VM：重载 3 次后仍是一条 |
-| rpi4-switch 的 usbguard | 内网口是 USB 网卡，而开机后插入的设备一律被拦。VM：重新插上的网卡一直被拦 | `usbguardRules` 放行只含网络类或厂商自定义接口的设备。VM：网卡恢复，键盘仍被拦 |
-| GameMode `desiredprof` | 1.8.2 没有这个键：电源档位从未变过 | `custom.start`/`end` 通过 power-profiles-daemon 占住 `performance` 档。VM：`power-saver` → `performance` → `power-saver` |
-| GameMode `ioprio` | 它期望读到 4，现在的内核返回 0，于是跳过所有线程；NVMe 用 `none` 调度器时这个值本来也不起作用 | 移除 |
-| 单独的 `scx_lavd --autopower` | 会替换 loader 的整个参数表：绑核任务的时间片从 500 µs 变成 5 ms | 补上 `--pinned-slice-us 500` |
-| `powersave` 下的 `hardware.amdgpu.overdrive` | 它的默认 feature mask 关掉 GFXOFF 和 stutter 模式 | `powersave` 开启时关闭；LACT 仍能监控，但不能设功耗上限 |
-| `wakeOnLan.enable=false` | 只是不写这个设置 | `.link` 文件写 `WakeOnLan=off`。VM：手动设成 `g` 后，下一次事件变回 `d` |
-| 蓝牙挂起钩子、Wi-Fi 监管域脚本 | 钩子的 PATH 里没有 `grep`、`cp`、`rm`，而且修好后每次唤醒都会让适配器断电重启；脚本在 UTC 主机上不设国家 | 都移除 |
-| Brave：`DefaultJavaScriptOptimizersSetting`、指纹防护级别 2 | 策略名不存在；只接受 1 和 3 | `DefaultJavaScriptOptimizerSetting=2`（重 JavaScript 的网页变慢），级别 3；关闭本地 AI、Psst、邮箱别名 |
-| omen15 的 dnscrypt-proxy | 开了 `singbox.dns` 后没有人转发给它，它却在隧道外探测每个解析器 | 在该主机关闭 |
-| 服务器上的 `DefaultTimeoutStopSec=10s` | 数据库和邮件 10 秒后被 SIGKILL | 只在桌面生效 |
-| `vdso32=0`、`abi.vsyscall32=0` | 32 位程序失去 vDSO，而 `ia32_emulation` 仍开着 | 移除 |
-| `preservation` 下的 `/var/tmp` | 在根 tmpfs 上：拉取容器镜像和 NVIDIA 挂起时的显存副本会占满内存 | 从 `/nix/var/tmp` 绑定挂载，开机清空 |
-| 无效，已移除 | `cfi=kcfi`、`extra_latent_entropy`、`lru_gen_enabled=1`、`nf_conntrack_helper`、`tcp_fack`、`tcp_low_latency`、`tcp_adv_win_scale`、arm64 上的 `preempt=voluntary`、`server.nix` 里被覆盖的缓冲区大小、重复的 NVIDIA/nouveau 参数、`WINEFSYNC`、OCSP stapling、`ly.enableGnomeKeyring`、针对扩展的 Flatpak override | — |
-
-其他变更
-
-| 项 | 理由 |
-| --- | --- |
-| oci：`state-backup.nix`，每天备份到 R2 | headscale（含 noise key）、ntfy、Uptime Kuma、Miniflux 之前没有备份。VM：四个全部清空后按 README 步骤恢复，数据一致 |
-| oci：WebDAV 的 `rclone sync` 把被替换和删除的文件移到 `webdav-trash/<日期>`，保留 30 天 | 之前误删会在一天内同步到唯一的备份。用生成的脚本对本地 S3 服务器实测：31 天的目录被清掉，30 天的保留 |
-| 移除 `nix-cachyos-kernel` 输入和 `cache.lantian.pub` | 该内核已不再使用；受信任的缓存密钥可以把任意二进制交给 root 守护进程 |
-| KSM 只随 libvirtd、fwupd 只在 x86、pcscd 只在桌面 | 其他主机上没有东西用它们 |
-
-待办
-
-| 项 | 状态 |
-| --- | --- |
-| 部署顺序 | oci → rpi4-switch → omen15；oci 先用 `nh os test`，重启即还原 |
-| rpi4-switch 限速 98/23 Mbit | 以前从未运行；先和宽带套餐核对 |
-| oci → 192.168.10.0/24（经 Tailscale） | 在严格 `rp_filter` 下重新测试 |
-| omen15：GFXOFF、电源档位、`ethtool eno1`、独显运行时挂起 | 只能在本机观察 |
-| omen15：LACT 设置 | `/etc/lact` 从现在起持久化，初始为空：切换后要重新设置一次 |
-| omen15：持久化路径里的残留 | `unbound`、`dnscrypt-proxy`、`docker`、`libvirt`、`cloudflare-warp`、`cni` 和 RSA 主机密钥不再挂载；先看内容（`libvirt` 里可能有虚拟机磁盘），再手动删除 |
-| 备份 | Minecraft 世界（oci）和 Home Assistant（rpi4-switch）没有备份；备份单元失败时没有告警（全仓库没有 `OnFailure`） |
-| `proxy.nix` 和 headscale 里的 `149.112.112.11` | 这个 Quad9 地址会把客户端网段发给权威服务器；`9.9.9.9` 不会 |
-| 过宽的 Flatpak 权限 | Bottles `host`，LocalSend 和 GoldenDict `home`，KeePassXC `/run/user` |
-| LibreWolf 是 Flatpak 版（`utils/backup/flatpak.txt`） | 浏览器沙箱比 `pkgs.librewolf` 弱；换的时候要把 `~/.var/app/io.gitlab.librewolf-community` 里的配置一起搬过去 |
-| oci 的 `usbguard` | 跑在没有 USB 设备的云主机上 |
+| 不采纳：检查有没有用 Flatpak 装的浏览器（secureblue `f658f0e`） | 是检查项，不是设置 |
 
 已部署：无。
 

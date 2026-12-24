@@ -379,101 +379,28 @@ Open items
 
 Deployed: omen15 only (`switch` twice, then rebooted). oci and rpi4-*: eval only.
 
-### 2026-12-23 (upstream delta since 12-14, plus an audit of what the evaluated configuration really does)
-
-Checked against the evaluated configuration of all four hosts, the `.config` of the three kernels in use and the
-upstream source at the locked version. "VM" is a NixOS VM test that imports the real module (emulated CPU, stock
-kernel).
+### 2026-12-23 (upstream sync, including changes that earlier reviews missed)
 
 Sources read up to: cachyos `323f895` (12-19), kicksecure `3e4f1da` (12-04), secureblue `c471091` (12-22), bazzite
 `7f9bea0` (12-20), nix-mineral `53c01af` (12-16), pop `5005796` (07-18), grapheneos `05aebab` (12-20), openbsd `33fcb27`
 (12-22). Not read: Tails, its GitLab host is not on the network allowlist of the review session.
 
-Compared by script with omen15, oci and these documents: the 69 kernel parameters, 161 sysctls and 853 blocked modules in
-the current files of secureblue, Kicksecure, CachyOS, Bazzite, Pop, GrapheneOS and nix-mineral. Not set, and not
-recorded here before:
-
-| Group | Why not |
-| --- | --- |
-| `l1d_flush`, `spec_store_bypass_disable`, `ssbd`, `spectre_bhi`, `tsx_async_abort`, `kvm.mitigate_smt_rsb`, `kvm.nx_huge_pages`, `kvm-intel.vmentry_l1d_flush` | Per-CVE parameters, same reason as Kicksecure's series |
-| `kvm_amd.sev*` | Server CPUs (EPYC) |
-| `rd.shell=0` | Read by dracut, which NixOS does not use |
-| `loglevel=0`, `udev.log_level`, `rhgb` | Console output only |
-| nix-mineral's IPv6 and `shared_media` sysctls | The IPv6 ones turn off SLAAC |
-| GrapheneOS's conntrack, `bindv6only`, MD RAID and legacy/VM driver settings | For its own servers |
-| `dev.cdrom.*`, `cros_charge_control`, `hid_logitech` | Optical drives, Framework laptops, Logitech wheels |
-
-Upstream changes
+"VM" is a NixOS VM test that imports the real module (emulated CPU, stock kernel).
 
 | Item | Decision / evidence |
 | --- | --- |
-| Applied, all hosts: login fail delay on `login`, `su`, `doas` (nix-mineral `0dbe074`) | It sat on `system-login`, which no NixOS service includes. VM: a wrong password is refused after 4.4-4.7 s on average, 1.9-2.8 s before (`pam_unix` alone asks for 2 s) |
-| Applied, all hosts: `systemd.ssh_auto=no` (secureblue `3504d3a`) | `systemd-ssh-generator` starts sshd on a local socket and, in a VM, on vsock; neither passes the firewall. Logins there show the address `UNKNOWN`, which fail2ban cannot ban. VM: the local socket is gone and login on port 22 still works; vsock was not tested |
-| Applied, omen15: power udev rules match `POWER_SUPPLY_TYPE=="Mains"` (cachyos `c8e575b`) | USB-C ports and wireless mice also report `POWER_SUPPLY_ONLINE` and could switch the machine to battery mode on AC |
-| Applied, omen15: the sound card checks the adapter when it appears (cachyos `20-audio-pm.rules`) | At boot the adapter can come first, and its event has then passed. VM, adapter first, on AC: `power_save` stayed 1, now 0. Which one comes first on omen15 is not known |
-| Applied, omen15: NetworkManager keeps `CAP_KILL` (secureblue `9c174b5`) | Without it dnsmasq outlives the hotspot that started it. VM: the second start of a hotspot failed with "address already in use", now it can be switched on and off. DHCP on Ethernet, a WPA2 join and saved profiles also work inside the sandbox |
-| Removed: hdparm rule (cachyos `f7add6a`) | `ATTRS{id/bus}` does not exist, so the rule never matched. cachyos corrected it; no host here has an ATA hard disk |
-| Removed: 15 of 32 dnscrypt resolver names | 11 are no longer in the list (Mullvad `e1fe953`, dns0, Quad9 port 5053); 4 are `*-ecs-*`, which send the client subnet to authoritative servers |
-| Removed: ananicy-cpp | VM, nice value of a game without its own rule / a compile job / an app started by niri: −4 / −4 / −12 with ananicy, −10 / 0 / 0 without. Children inherit nice, and GameMode only renices from 0. CPU share of that game against a busy app started by niri: 35.7 % → 62.2 % under `scx_lavd`, 14.5 % → 90.1 % under the kernel's own scheduler. CachyOS advises against running both |
-| Applied, desktops: `nix.daemonCPUSchedPolicy="idle"` (nixpkgs option) | VM, CPU share that two builds take from two busy processes in the user session: 49.8 % → 33.7 % under `scx_lavd`. Under the kernel's own scheduler still 47.0 %, because the policy only ranks tasks inside one cgroup and builds run in `system.slice`; an idle top-level slice would give 0.3 % |
+| Applied, all hosts: fail delay on `login` instead of `system-login` (nix-mineral `0dbe074`, 12-15) | No NixOS service includes `system-login`. VM: `login` refuses a wrong password after 4.7 s on average, 2.4 s before (`pam_unix` alone asks for 2 s) |
+| Applied, all hosts: `systemd.ssh_auto=no` (secureblue `3504d3a`, 02-15) | `systemd-ssh-generator` starts sshd on a local socket and, in a VM, on vsock; neither passes the firewall. VM: the local socket is gone and login on port 22 still works; vsock was not tested |
+| Applied, all hosts: the hdparm rule matches `ENV{ID_BUS}=="ata"` and skips USB drives (cachyos `f7add6a`, 09-22; `6bf8720`, 09-24) | `ATTRS{id/bus}` does not exist, so the rule never matched. VM: it now runs for a SATA hard disk and not for a USB one. No host has an ATA hard disk at present |
+| Applied, omen15: NetworkManager keeps `CAP_KILL` (secureblue `9c174b5`, 10-19) | Without it dnsmasq outlives the hotspot that started it. VM: the second start of a hotspot failed with "address already in use", now it can be switched on and off |
+| Applied, omen15: the sound rules react to `Mains` supplies only, and check the adapter when the card appears (cachyos `c8e575b`, 09-24) | USB-C ports and wireless mice also report `POWER_SUPPLY_ONLINE`. At boot the adapter can come first, and its event has then passed. VM, adapter first, on AC: `power_save` stayed 1, now 0. Which one comes first on omen15 is not known |
 | Not applied: `kernel.sysrq` 176 (cachyos `323f895`, 12-19) | Leaves only S, U and B of REISUB; R needs bit 4, E and I need bit 64, so 246 stays. Cost, VM: on a TTY with autologin, SysRq+K or SysRq+E ends the session and `getty` opens a new, unlocked one |
 | Not applied: `kvm-amd.nested=0`, `kvm-intel.nested=0` (secureblue `4ca4172`, 10-01) | A guest could no longer run KVM, WSL2, Hyper-V or VBS itself; omen15 keeps that possible |
 | Kept: `bdev_allow_write_mounted=0` (Kicksecure dropped it in `1a71a3e`) | Their reason: online resize of a mounted filesystem fails. Boot once without it for such work |
-| Not applied: `CAP_DAC_READ_SEARCH` for NetworkManager (secureblue `0b917dc`) | Reads the certificates of imported OpenVPN profiles; no VPN plugin is installed. The `open_by_handle_at` filter of that commit only offsets this capability |
+| Not applied: `CAP_DAC_READ_SEARCH` for NetworkManager (secureblue `0b917dc`) | Reads the certificates of imported OpenVPN profiles; no VPN plugin is installed |
 | Not applied: `vm.mmap_rnd_bits=30` (secureblue `340af97`) | Only for a game whose anti-cheat fails with 32 |
 | Not applied: removal of the NVIDIA USB/UCSI functions (bazzite `ac342b8`) | Needs `lspci -d 10de:` from omen15 |
-| Not applied: check against browsers installed as Flatpaks (secureblue `f658f0e`) | A check, not a setting. Flatpak's seccomp filter refuses `unshare`, `chroot` and new user namespaces, so the browser's own sandbox loses that layer |
-
-Settings that did nothing, or not what they were meant to do
-
-| Setting | Fact | Now |
-| --- | --- | --- |
-| `SYSTEMD_SULOGIN_FORCE=1` on `rescue`/`emergency` | With a locked root account it skips the password. VM: Enter alone gives a root shell in emergency mode; with a root password set it asks for it | Removed; servers set `systemd.enableEmergencyMode=false`. VM: a locked root gets no shell, and with the data disk missing `multi-user.target` and sshd still come up |
-| journald `SystemMaxUse=64M`, `ForwardToWall=no`, `Storage=persistent` (all hosts, since 2026-09-05) | One `mkDefault` around the whole attribute set lost to nixpkgs' `Audit` key; none of the three applied | `mkDefault` per key. The first restart vacuums existing logs to 64M |
-| `rp_filter=1` on oci, rpi4-switch | The effective value is max(`all`, interface), and systemd sets every interface to 2 | Set through the same `conf.*` glob; proxy hosts keep 2 |
-| conntrack `tcp_timeout_established`, `conntrack_max` | `net.netfilter.*` only exists after the module loads, later than `systemd-sysctl` | `nf_conntrack` loads early. 120 s and 1800 s → 7440 s (RFC 5382 minimum): the short values would now take effect and cut idle IMAP, WebSocket and SSH connections |
-| `networking-sqm` on rpi4-switch | A NetworkManager dispatcher script that waits for `up`, but both interfaces are in `networkmanager.unmanaged`: CAKE never ran. VM: `fq_codel` stays after boot, a link down/up and a NetworkManager restart, while the script runs for a managed interface | One systemd unit per interface, bound to its device. VM: 590 → 84 Mbit/s down and 21 up with the 98/23 profile; back after a re-plug |
-| `networking-tuning` RPS/XPS masks | Written once at boot, before USB NICs appear | udev rules on `add` and `move`. VM: also set on a renamed interface |
-| WAN → LAN forwarding on rpi4-switch | LAN hosts have global IPv6 addresses and nothing filtered them | `modules.router.forwardFilter`, open for Motrix only. VM: other ports time out, and open again without the jump rule |
-| MSS clamp rule | IPv4 only, and added once more on every firewall reload | Both families, deleted first. VM: one copy after 3 reloads |
-| usbguard on rpi4-switch | The LAN port is a USB NIC; everything plugged in after boot is blocked. VM: a re-plugged NIC stays blocked | `usbguardRules` allows devices that have only network or vendor-specific interfaces. VM: the NIC returns, a keyboard stays blocked |
-| GameMode `desiredprof` | Not a key in 1.8.2: the power profile never changed | `custom.start`/`end` hold the `performance` profile through power-profiles-daemon. VM: `power-saver` → `performance` → `power-saver` |
-| GameMode `ioprio` | It expects 4, current kernels return 0, so it skips every thread; NVMe with scheduler `none` ignores the value anyway | Removed |
-| `scx_lavd --autopower` alone | Replaces the loader's whole flag list: pinned tasks went from 500 µs to 5 ms slices | `--pinned-slice-us 500` repeated |
-| `hardware.amdgpu.overdrive` with `powersave` | Its default feature mask turns off GFXOFF and stutter mode | Off when `powersave` is on; LACT still monitors but cannot set power limits |
-| `wakeOnLan.enable=false` | Only omits the setting | `.link` file with `WakeOnLan=off`. VM: `g` set by hand returns to `d` on the next event |
-| Bluetooth suspend hook, Wi-Fi region script | `grep`, `cp` and `rm` are not on the hook's PATH, and working it would power-cycle the adapter on every resume; the script sets no country on hosts in UTC | Both removed |
-| Brave: `DefaultJavaScriptOptimizersSetting`, fingerprinting level 2 | Unknown policy name; only 1 and 3 are valid | `DefaultJavaScriptOptimizerSetting=2` (JavaScript-heavy pages get slower), level 3; local AI, Psst and email aliases off |
-| dnscrypt-proxy on omen15 | With `singbox.dns` nothing forwards to it, but it probed every resolver outside the tunnel | Off there |
-| `DefaultTimeoutStopSec=10s` on servers | Databases and mail get SIGKILL after 10 s | Desktop only |
-| `vdso32=0`, `abi.vsyscall32=0` | 32-bit programs lose the vDSO while `ia32_emulation` stays on | Removed |
-| `/var/tmp` with `preservation` | On the root tmpfs: container pulls and NVIDIA's suspend copy of VRAM fill RAM | Bind mount from `/nix/var/tmp`, emptied at boot |
-| Inert, removed | `cfi=kcfi`, `extra_latent_entropy`, `lru_gen_enabled=1`, `nf_conntrack_helper`, `tcp_fack`, `tcp_low_latency`, `tcp_adv_win_scale`, `preempt=voluntary` on arm64, overridden buffer sizes in `server.nix`, duplicate NVIDIA/nouveau parameters, `WINEFSYNC`, OCSP stapling, `ly.enableGnomeKeyring`, Flatpak overrides for extensions | — |
-
-Other changes
-
-| Item | Reason |
-| --- | --- |
-| oci: `state-backup.nix`, daily to R2 | headscale (with its noise key), ntfy, Uptime Kuma and Miniflux had no backup. VM: all four wiped, restored with the README steps, data equal |
-| oci: WebDAV `rclone sync` moves replaced and deleted files to `webdav-trash/<date>` for 30 days | A deletion used to reach the only backup within a day. The generated script against a local S3 server: folders of 31 days are purged, 30 days stay |
-| `nix-cachyos-kernel` input and `cache.lantian.pub` removed | The kernel was no longer used; a trusted cache key can hand any binary to the root daemon |
-| KSM only with libvirtd, fwupd only on x86, pcscd only on desktops | Nothing on the other hosts uses them |
-
-Open items
-
-| Item | State |
-| --- | --- |
-| Rollout | oci → rpi4-switch → omen15; on oci first `nh os test`, which a reboot reverts |
-| rpi4-switch shaper 98/23 Mbit | Never ran before; compare with the ISP plan first |
-| oci → 192.168.10.0/24 over Tailscale | Re-test under strict `rp_filter` |
-| omen15: GFXOFF, power profile, `ethtool eno1`, dGPU runtime suspend | Only observable on the machine |
-| omen15: LACT settings | `/etc/lact` is persisted from now on and starts empty: set them once more after the switch |
-| omen15: leftovers in the persistent path | `unbound`, `dnscrypt-proxy`, `docker`, `libvirt`, `cloudflare-warp`, `cni` and the RSA host key are no longer mounted; look inside (`libvirt` may hold VM disks), then delete by hand |
-| Backups | Minecraft world (oci) and Home Assistant (rpi4-switch) have none; a failed backup unit alerts nobody (no `OnFailure` anywhere) |
-| `149.112.112.11` in `proxy.nix` and headscale | The Quad9 address that sends the client subnet to authoritative servers; `9.9.9.9` does not |
-| Broad Flatpak grants | Bottles `host`, LocalSend and GoldenDict `home`, KeePassXC `/run/user` |
-| LibreWolf is a Flatpak (`utils/backup/flatpak.txt`) | Weaker browser sandbox than `pkgs.librewolf`; the profile in `~/.var/app/io.gitlab.librewolf-community` has to move with it |
-| `usbguard` on oci | Runs on a cloud VM without USB devices |
+| Not applied: check for browsers installed as Flatpaks (secureblue `f658f0e`) | A check, not a setting |
 
 Deployed: nothing.
 

@@ -414,24 +414,18 @@
           interactive = true;
         };
       };
-      services = lib.mkMerge [
-        # 密码输错后等 4s。ly 和 noctalia 锁屏都走 login；NixOS 上没有服务 include system-login
-        (lib.genAttrs [ "login" "su" "doas" ] (_: {
-          failDelay = {
-            enable = lib.mkDefault true;
-            delay = lib.mkDefault 4000000;
-          };
-        }))
-        {
-          doas.u2fAuth = lib.mkDefault (config.modules.security.u2fMappings != "");
-          login.u2fAuth = lib.mkDefault (config.modules.security.u2fMappings != "");
+      services = {
+        doas.u2fAuth = lib.mkDefault (config.modules.security.u2fMappings != "");
+        login.u2fAuth = lib.mkDefault (config.modules.security.u2fMappings != "");
 
-          # yescrypt 下 rounds 就是 cost factor(1-11),65536 会让 crypt_gensalt 报错
-          # invalid argument,详见 docs/known-breaking-settings.md
-          passwd.rules.password.unix.settings.rounds = lib.mkDefault 8;
-          su.requireWheel = lib.mkDefault true;
-        }
-      ];
+        # NixOS 上没有服务 include system-login；ly 和 noctalia 锁屏都走 login（nix-mineral）
+        login.failDelay.enable = lib.mkDefault true;
+        login.failDelay.delay = lib.mkDefault 4000000;
+        # yescrypt 下 rounds 就是 cost factor(1-11),65536 会让 crypt_gensalt 报错
+        # invalid argument,详见 docs/known-breaking-settings.md
+        passwd.rules.password.unix.settings.rounds = lib.mkDefault 8;
+        su.requireWheel = lib.mkDefault true;
+      };
     };
     # plug u2f device & use `pamu2fcfg -n`, then set modules.security.u2fMappings in your host config
     environment.etc."u2f_mappings" = lib.mkIf (config.modules.security.u2fMappings != "") {
