@@ -958,10 +958,6 @@
             service = "https://127.0.0.1:443";
             originRequest.originServerName = "tools.hydroakri.cc";
           };
-          "dav.hydroakri.cc" = {
-            service = "https://127.0.0.1:443";
-            originRequest.originServerName = "dav.hydroakri.cc";
-          };
           "ntfy.hydroakri.cc" = {
             service = "https://127.0.0.1:443";
             originRequest.originServerName = "ntfy.hydroakri.cc";
@@ -1707,7 +1703,8 @@
       virtualHosts."dav.hydroakri.cc" = {
         useACMEHost = "hydroakri.cc";
         forceSSL = true;
-        listenAddresses = [ "127.0.0.1" ];
+        # DNS Only A 记录直连 OCI，避免 Cloudflare 的单次上传大小限制。
+        listenAddresses = [ "0.0.0.0" ];
         locations."/" = {
           proxyPass = "http://127.0.0.1:8083";
           basicAuthFile = config.sops.templates."webdav-auth".path;
