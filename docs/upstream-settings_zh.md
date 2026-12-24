@@ -20,10 +20,10 @@
 | 基础 sysctl 基线（kernel.* 指针/dmesg/bpf、net.* ARP/ICMP/重定向、fs.protected_* 等）                                                      | Kicksecure `security-misc` 的 `/usr/lib/sysctl.d/990-security-misc.conf`（KSPP 推荐基线）+ ANSSI 指南（注释中 R8/R9/R12/R33）                                                                          | `security.nix` 950 优先级块                                                                                                                                                                                                                                               | 已移植（改：合并了 ANSSI 项、`ptrace_scope` 降到 1、`io_uring_disabled` 桌面留 1）                                                                                                                                               | 2026-08-12                                        |
 | 内核启动参数（slab_nomerge、lockdown、cfi、init_on_alloc、oops=panic…）                                                                    | KSPP / nixpkgs `hardened.nix` / madaidans-insecurities `guides/linux-hardening.html`（2026-09-11 直接复查过，之前只透过 nix-mineral 的同源思路间接引用）                                               | `security.nix` `boot.kernelParams`                                                                                                                                                                                                                                        | 已移植（2026-08-12：修复 `iommu=strict`→`iommu.strict=1` 的 bug；`amd_iommu=force_isolation` 试过导致开机内核 panic，已回滚——见 `known-breaking-settings.md`。2026-09-11：直接对照原始出处后没发现新的启动参数缺口——见复查日志） | 2026-09-11                                        |
 | 服务器严格模式块（io_uring/perf/binfmt_misc 全禁）                                                                                         | Kicksecure `security-misc`（server 变体）+ 自研按有无显示服务器区分                                                                                                                                    | `security.nix` 900 优先级块                                                                                                                                                                                                                                               | 已移植                                                                                                                                                                                                                           | 2026-08-12                                        |
-| I/O 调度器 udev 规则（none/mq-deadline/bfq）、cpu_dma_latency 属组 audio                                              | CachyOS `CachyOS-Settings` `usr/lib/udev/rules.d/60-ioschedulers.rules`                                                                                                                                | `performance.nix` `services.udev.extraRules`                                                                                                                                                                                                                              | 已移植（规则原文改编；`40-hpet-permissions.rules`/`50-sata.rules` 2026-08-12 一并移植，`71-nvidia.rules` 移进 `nvidia.nix`）                                                                                                     | 2026-08-12                                        |
+| I/O 调度器 udev 规则（none/mq-deadline/bfq）、hdparm -B 254 -S 0、cpu_dma_latency 属组 audio                                              | CachyOS `CachyOS-Settings` `usr/lib/udev/rules.d/60-ioschedulers.rules`                                                                                                                                | `performance.nix` `services.udev.extraRules`                                                                                                                                                                                                                              | 已移植（规则原文改编；`40-hpet-permissions.rules`/`50-sata.rules` 2026-08-12 一并移植，`71-nvidia.rules` 移进 `nvidia.nix`）                                                                                                     | 2026-08-12                                        |
 | 性能 sysctl（dirty_bytes、vfs_cache_pressure、page-cluster、watermark、min_free_kbytes…）                                                  | CachyOS `CachyOS-Settings` `usr/lib/sysctl.d/70-cachyos-settings.conf`                                                                                                                                 | `performance.nix` `boot.kernel.sysctl`（vm.* 块）                                                                                                                                                                                                                         | 已移植（swappiness 改为 180、补 watermark/compaction 等）                                                                                                                                                                        | 2026-08-12                                        |
 | BBR + CAKE qdisc、TCP 缓冲调参                                                                                                             | CachyOS / 通用网络调优（Fq_codel 系）                                                                                                                                                                  | `performance.nix` net.* 块                                                                                                                                                                                                                                                | 已移植                                                                                                                                                                                                                           | 2026-08-12                                        |
-| ananicy 进程优先级 + cachyos 规则集                                                                                                        | CachyOS（ananicy-cpp + ananicy-rules-cachyos）                                                                                                                                                         | — | 2026-12-23 起不用：nice 会被子进程继承，规则让合成器启动的应用排在游戏之前，还挡住 GameMode 的 renice；nix 构建改由 `nix.daemonCPUSchedPolicy` 降低份额 | 2026-12-23 |
+| ananicy 进程优先级 + cachyos 规则集                                                                                                        | CachyOS（ananicy-cpp + ananicy-rules-cachyos）                                                                                                                                                         | `performance.nix` `services.ananicy`                                                                                                                                                                                                                                      | 已移植（活的 nixpkgs 依赖，不是静态快照——自动跟上游同步）                                                                                                                                                                        | 2026-08-12                                        |
 | zram-generator（ram*3/4，封顶 16G，zstd）+ zswap 禁用                                                                                                  | CachyOS 默认（systemd-zram-generator + CachyOS-Settings 联动）                                                                                                                                         | `performance.nix`                                                                                                                                                                                                                                                         | 已移植                                                                                                                                                                                                                           | 2026-08-12                                        |
 | scx 调度器（`scx_rusty`；导入 `gaming.nix` 时为 `scx_lavd`）                                                                                                                    | CachyOS `linux-cachyos`（sched-ext 系）                                                                                                                                                                | `performance.nix` `services.scx`                                                                                                                                                                                                                                          | 已移植（无法 diff——`linux-cachyos` 不在已 vendor 的 `CachyOS-Settings` 快照里）                                                                                                                                                  | 2026-08-12                                        |
 | snd-hda-intel AC/电池电源管理 udev                                                                                                         | CachyOS `CachyOS-Settings` udev 规则                                                                                                                                                                   | `powersave.nix`                                                                                                                                                                                                                                                           | 已移植（确认与上游相比是刻意简化——写死数值取代捕获默认值再还原）                                                                                                                                                                 | 2026-08-12                                        |
@@ -79,7 +79,7 @@ OpenBSD、Tails(共 9 个)。过程/工具类记录(修的 bug、查过但没结
 | DMI `product_serial` 权限收紧到 root/wheel(新增)                                                                                                                                           | 设备指纹向量,无功能代价                                                                                                                             |
 | `DefaultLimitNOFILE` 调高(系统+用户,新增)                                                                                                                                                  | 跟 inotify 那次同样的"开发工具/游戏吃满默认值"理由                                                                                                  |
 | `DumpCore=false`(系统+用户,新增)                                                                                                                                                           | 跟已有的全面禁 coredump 立场一致                                                                                                                    |
-| `DefaultTimeoutStartSec`/`StopSec` 保留 90s                                                                                                                                                | 没理由为了收紧去冒误杀慢启动服务的风险 **已被 2026-12-23 取代** |
+| `DefaultTimeoutStartSec`/`StopSec` 保留 90s                                                                                                                                                | 没理由为了收紧去冒误杀慢启动服务的风险 `StopSec` 后来改为 10s（`cfb7f1d`） |
 | pstore `Storage=none`(新增)                                                                                                                                                                | 呼应已有的 `erst_disable` 内核参数                                                                                                                  |
 | NetworkManager `ipv6.ip6-privacy=2`(新增)                                                                                                                                                  | 防一个已知的 NM 版本 bug——全局 sysctl 继承有时不可靠                                                                                                |
 | `main.dns=dnsconfd` 不采纳                                                                                                                                                                 | Fedora/rpm-ostree 专属,NixOS 用不了                                                                                                                 |
@@ -144,7 +144,7 @@ OpenBSD、Tails(共 9 个)。过程/工具类记录(修的 bug、查过但没结
 | `journald.Storage=persistent`(新增）                                                                                              | 原来是 `auto`；强制日志落盘并跨重启保留；Kicksecure                                                                                                                                                                    |
 | `usbguard.implicitPolicyTarget=block`/`presentControllerPolicy=keep`/`deviceRulesWithPort=false`(新增）                           | Kicksecure 默认值；NixOS 模块把这几个暴露为真实可设的选项                                                                                                                                                              |
 | `usbguard.AuthorizedDefault`/`HidePII` 不采纳                                                                                     | NixOS 的 `services.usbguard` 模块是封闭的手工拼接配置,没有透传接口——这两个键根本不存在；想加就得完全绕开模块（自写 `ExecStart`）,为两个大概率本来就是默认值的开关不值得                                                |
-| `rescue.service`/`emergency.service` 的 `SYSTEMD_SULOGIN_FORCE=1`(新增）                                                          | rescue/emergency 模式强制要求 root 密码,而不是直接掉进未认证的 root shell；Kicksecure **判断有误，2026-12-23 已撤销** |
+| `rescue.service`/`emergency.service` 的 `SYSTEMD_SULOGIN_FORCE=1`(新增）                                                          | rescue/emergency 模式强制要求 root 密码,而不是直接掉进未认证的 root shell；Kicksecure **判断有误：root 被锁定时它跳过密码。作为急救入口保留，见 2026-12-23** |
 | `-.slice` 的 `MemoryLow`/`MemoryMin=64M`(新增）                                                                                   | 不是 NixOS 默认行为（只有开 `systemd-oomd` 才会设）——纯内存 cgroup 保底,不依赖 oomd；grapheneos-infra                                                                                                                  |
 | `sshd` 的 `LimitNOFILE=8192` + 带退避的 `Restart=always`(新增）                                                                   | 低风险；去掉了 grapheneos-infra 的 `ManagedOOMPreference=avoid`,因为这里 `systemd.oomd.enable=false`                                                                                                                   |
 | `fstrim` 的 `interval=daily` + idle CPU/IO 调度(新增）                                                                            | 原来是 `weekly`,NixOS 和 util-linux 自带单元都没设调度优先级；grapheneos-infra                                                                                                                                         |
@@ -157,7 +157,7 @@ OpenBSD、Tails(共 9 个)。过程/工具类记录(修的 bug、查过但没结
 | `titan-key.rules` 里额外的 Feitian 代工 ID(`096e:0858`/`085b`）不采纳                                                             | 确认是 Google 自家版（`18d1:5026`）,已被 `libfido2` 自带规则覆盖                                                                                                                                                       |
 | `server.nix`：`tcp_ecn=0`/`tcp_syn_retries=4`/`tcp_synack_retries=3`/`tcp_orphan_retries=6`/`tcp_retries2=8`(新增）               | 服务器自保,防半开连接耗尽资源；对口场景是 `oci`（nginx 反代 headscale/vaultwarden/atticd/ntfy-sh 等,对外暴露 80/443）——同样作用于 `rpi4-switch`/`rpi4-side-gateway`,因为它们同样 import `server.nix`；grapheneos-infra |
 | `server.nix`：`tcp_fin_timeout=30`/`tcp_notsent_lowat=131072`/`nf_conntrack_tcp_timeout_established=1800`,`mkOverride 900`(新增） | 容纳 `oci` 上大量/不稳定的外部客户端连接；grapheneos-infra。`ip_local_port_range` 不覆盖——ANSSI 收窄攻击面优先于服务器端口容量 conntrack 超时：**已被 2026-12-23 取代** |
-| `server.nix` 现有的 `netdev_max_backlog`/`rmem_max`/`wmem_max`/`tcp_rmem`/`tcp_wmem`/`tcp_mem`(`mkDefault`）保留原样,加注释       | 既有死代码,实际 6 行不是最初标的 5 行（第一遍漏了 `netdev_max_backlog`）——全部被 `performance.nix` 的 `mkOverride 950` 打败,从未生效过。`oci` 现在的流量级别没有强理由需要更小的值；保留但不提优先级,不悄悄删掉 **已被 2026-12-23 取代** |
+| `server.nix` 现有的 `netdev_max_backlog`/`rmem_max`/`wmem_max`/`tcp_rmem`/`tcp_wmem`/`tcp_mem`(`mkDefault`）保留原样,加注释       | 既有死代码,实际 6 行不是最初标的 5 行（第一遍漏了 `netdev_max_backlog`）——全部被 `performance.nix` 的 `mkOverride 950` 打败,从未生效过。`oci` 现在的流量级别没有强理由需要更小的值；保留但不提优先级,不悄悄删掉 |
 | GrapheneOS conntrack/缓冲区集群在桌面/路由场景不采纳（`net.core.rmem_max` 调小、`ip_local_port_range` 放宽等作为整体改动）        | 工作负载不匹配,`omen15`/`rpi4-*` 在上面 `server.nix` 相关行覆盖范围之外                                                                                                                                                |
 | `kernel.sysrq=0` 不采纳                                                                                                           | `core.nix` 已经设了 `kernel.sysrq=246`——是 curated 过的安全子集,不是内核默认值；不是 Kicksecure/secureblue 那种非黑即白的开关                                                                                          |
 | `dev.cdrom.*=0` 不采纳                                                                                                            | 没有光驱硬件                                                                                                                                                                                                           |
@@ -373,6 +373,89 @@ OpenBSD、Tails(共 9 个)。过程/工具类记录(修的 bug、查过但没结
 | 不采纳：`vm.mmap_rnd_bits=30`（secureblue `340af97`） | 只在某个游戏的反作弊不接受 32 时才需要 |
 | 不采纳：移除 NVIDIA USB/UCSI 功能（bazzite `ac342b8`） | 需要 omen15 上 `lspci -d 10de:` 的输出 |
 | 不采纳：检查有没有用 Flatpak 装的浏览器（secureblue `f658f0e`） | 是检查项，不是设置 |
+
+已部署：无。
+
+### 2026-12-23（续：求值后的配置到底做了什么）
+
+依据：四台主机求值后的配置、在用的三个内核的 `.config`、锁定版本的上游源码。"VM" 的含义同上。
+
+用脚本和 omen15、oci 以及本文档比对过：secureblue、Kicksecure、CachyOS、Bazzite、Pop、GrapheneOS、nix-mineral 当前文件里的 69 个内核参数、161 个 sysctl、853 个屏蔽的模块。没有采用、这里以前也没记录的：
+
+| 组 | 为什么不用 |
+| --- | --- |
+| `l1d_flush`、`spec_store_bypass_disable`、`ssbd`、`spectre_bhi`、`tsx_async_abort`、`kvm.mitigate_smt_rsb`、`kvm.nx_huge_pages`、`kvm-intel.vmentry_l1d_flush` | 逐 CVE 参数，理由同 Kicksecure 那一组 |
+| `kvm_amd.sev*` | 服务器 CPU（EPYC）才有 |
+| `rd.shell=0` | 由 dracut 读取，NixOS 不用 dracut |
+| `loglevel=0`、`udev.log_level`、`rhgb` | 只影响控制台输出 |
+| nix-mineral 的 IPv6 与 `shared_media` sysctl | IPv6 那些会关掉 SLAAC |
+| GrapheneOS 的 conntrack、`bindv6only`、MD RAID、老旧/虚拟机驱动相关设置 | 用于它自己的服务器 |
+| `dev.cdrom.*`、`cros_charge_control`、`hid_logitech` | 光驱、Framework 笔记本、罗技方向盘 |
+
+没有起作用，或作用与本意不符的设置
+
+| 设置 | 事实 | 现在 |
+| --- | --- | --- |
+| journald `SystemMaxUse`、`ForwardToWall=no`、`Storage=persistent`（全部主机，自 2026-09-05） | 整个 attrset 共用一个 `mkDefault`，被 nixpkgs 的 `Audit` 键压掉，三个都没生效 | 逐键 `mkDefault`，上限 500M；首次重启会清掉超出部分的旧日志。rpi4-*：日志仍在内存里，`RuntimeMaxUse=64M` |
+| conntrack `tcp_timeout_established`、`conntrack_max` | `net.netfilter.*` 在模块加载后才存在，晚于 `systemd-sysctl` | 提前加载 `nf_conntrack`。120 s 和 1800 s → 7440 s（RFC 5382 下限）：短值现在会真正生效，切断空闲的 IMAP、WebSocket、SSH 连接 |
+| rpi4-switch 的 `networking-sqm` | NetworkManager dispatcher 脚本，只在 `up` 事件时执行，而两个接口都在 `networkmanager.unmanaged` 里：CAKE 从未运行 | 每个接口一个 systemd unit，绑定到设备。VM，98/23 配置：下行 84–87 Mbit/s（不限速时 590–997），上行 21–22；重新插拔后恢复。在 NetworkManager 管理的 Wi-Fi（omen15）上，qdisc 和 offload 与原脚本的结果相同，断开重连、开关无线、重启 NetworkManager 之后也一样 |
+| `networking-tuning` 的 RPS/XPS 掩码 | 开机写一次，早于 USB 网卡出现 | `add` 和 `move` 事件的 udev 规则。VM：改名后的接口也生效 |
+| MSS 钳制规则 | 只管 IPv4，且每次重载防火墙都多加一条 | 两个协议族都有，先删后加。VM：重载 3 次后仍是一条 |
+| rpi4-switch 的 usbguard | 内网口是 USB 网卡，而开机后插入的设备一律被拦。VM：重新插上的网卡一直被拦 | `usbguardRules` 放行只含网络类或厂商自定义接口的设备。VM：网卡恢复，键盘仍被拦 |
+| GameMode `desiredprof` | 1.8.2 没有这个键：电源档位从未变过 | `custom.start`/`end` 通过 power-profiles-daemon 占住 `performance` 档。VM：`power-saver` → `performance` → `power-saver` |
+| 单独的 `scx_lavd --autopower` | 会替换 loader 的整个参数表：绑核任务的时间片从 500 µs 变成 5 ms | 补上 `--pinned-slice-us 500` |
+| ASPM 和核显的电源 udev 规则 | USB-C 口和无线鼠标也会上报 `POWER_SUPPLY_ONLINE`，插着电源也可能选到电池状态 | 只匹配 `Mains` |
+| `wakeOnLan.enable=false` | 只是不写这个设置；Wi-Fi 没有对应的 ethtool 设置 | `eno1` 的 `.link` 文件写 `WakeOnLan=off`。VM：手动设成 `g` 后，下一次事件变回 `d` |
+| 蓝牙挂起钩子、Wi-Fi 监管域脚本 | 钩子的 PATH 里没有 `grep`、`cp`、`rm`，而且修好后每次唤醒都会让适配器断电重启；脚本在 UTC 主机上不设国家 | 都移除 |
+| Brave：`DefaultJavaScriptOptimizersSetting`、指纹防护级别 2 | 策略名不存在；只接受 1 和 3 | `DefaultJavaScriptOptimizerSetting=2`（重 JavaScript 的网页变慢），级别 3；关闭本地 AI、Psst、邮箱别名 |
+| `vdso32=0`、`abi.vsyscall32=0` | 32 位程序失去 vDSO，而 `ia32_emulation` 仍开着 | 移除 |
+| `preservation` 下的 `/var/tmp` | 在根 tmpfs 上：拉取容器镜像和 NVIDIA 挂起时的显存副本会占满内存 | 从 `/nix/var/tmp` 绑定挂载，开机清空 |
+| 无效，已移除 | `cfi=kcfi`、`extra_latent_entropy`、`lru_gen_enabled=1`、`nf_conntrack_helper`、`tcp_fack`、`tcp_low_latency`、`tcp_adv_win_scale`、arm64 上的 `preempt=voluntary`、重复的 NVIDIA 参数、OCSP stapling、`-XX:+ZGenerational`、`ly.enableGnomeKeyring`、针对扩展的 Flatpak override | — |
+
+其他变更
+
+| 项 | 理由 |
+| --- | --- |
+| 服务器：`systemd.enableEmergencyMode=false` | 没有人守在控制台前。VM：数据盘缺失时 `multi-user.target` 和 sshd 仍能起来 |
+| omen15：`allowed_signers` 加上 Nitrokey | git 原先验证不了用它签的提交 |
+| omen15：在 21301 之外开放 UDP 26701 | Motrix 的 DHT 端口 |
+| omen15：只为启用的服务保留跨重启的状态 | 新增：背光亮度、btrfs scrub 状态。去掉：RSA 主机密钥，sshd 不提供它 |
+| 移除 `nix-cachyos-kernel` 输入和 `cache.lantian.pub` | 该内核已不再使用；受信任的缓存密钥可以把任意二进制交给 root 守护进程 |
+| KSM 只随 libvirtd、fwupd 只在 x86、pcscd 只在桌面 | 其他主机上没有东西用它们 |
+
+复查过，由仓库主人决定保留
+
+| 设置 | 事实 |
+| --- | --- |
+| omen15：全部游戏入站端口，以及 27037 | 在这台机器上开游戏服务器；Steam 远程畅玩需要 TCP 27036 和 27037 |
+| rpi4-switch：不过滤 WAN → LAN | BT 需要入站连接。内网主机有公网 IPv6 地址，能挡的只有它们自己的防火墙。VM：从 WAN 主动连内网主机的公网地址，试过的 TCP 和 UDP 端口都能连上 |
+| rpi4-switch：限速 98/23 Mbit | 宽带约 100/20。限速低于实际速率才起作用：实测上行更低时要把 23 调低 |
+| omen15：`rescue`/`emergency` 的 `SYSTEMD_SULOGIN_FORCE=1` | 启动不了时的入口。root 被锁定时它会跳过密码。VM：紧急模式下只按回车就得到 root shell；设了 root 密码时会询问密码 |
+| omen15：`hardware.amdgpu.overdrive` | LACT 设功耗上限需要它；它的默认 feature mask 关掉 GFXOFF 和 stutter 模式，这两个是空闲时省电用的 |
+| omen15：ananicy-cpp | VM，nice 值依次为“没有专属规则的游戏 / 编译任务 / niri 直接启动的应用”：开着时 −4 / −4 / −12，关掉时 −10 / 0 / 0。该游戏与 niri 启动的满载应用抢 CPU 时分到的份额（`scx_lavd`）：开着 35.7 %，关掉 62.2 %。CachyOS 不建议它和 GameMode 同时用 |
+| omen15：`nix.daemonCPUSchedPolicy` 仍为 `other` | 改成 `idle`，VM，`scx_lavd`：两个构建从两个满载进程那里拿走的份额从 49.8 % 降到 33.7 % |
+| omen15：Wi-Fi 上的 CAKE | 没有设带宽上限时，队列堆在驱动里，在 CAKE 下面 |
+| omen15：dnscrypt-proxy | 开了 `singbox.dns` 后没有人转发给它，它却在隧道外探测每个解析器 |
+| dnscrypt 的 32 个解析器名 | 11 个已不在列表里（Mullvad `e1fe953`、dns0、Quad9 5053 端口）；4 个是 `*-ecs-*`，会把客户端网段发给权威服务器 |
+| oci、rpi4-switch：`rp_filter` 生效值 2 | 生效值是 max(`all`, 接口)，而 systemd 把每个接口设成 2，所以 `all=1` 不起作用。每个接口都设 1，用网络命名空间里的 tailscaled 和 headscale 测过：路由、HTTP、3 MB 传输都正常，伪造源地址的包被丢弃 |
+| 全部主机：`DefaultTimeoutStopSec=10s` | 数据库和邮件在停止 10 秒后被 SIGKILL |
+| 全部主机：只有 `login` 有密码错误延迟 | `su` 和 `doas` 按 `pam_unix` 自己的 2 s 返回 |
+| oci：不再增加备份 | 没有别处副本的：headscale（含 noise key）、ntfy、Uptime Kuma、Miniflux、Minecraft 世界；rpi4-switch 上是 Home Assistant。WebDAV 里删掉的文件会在下一次每日同步时从 R2 副本里消失 |
+
+待办
+
+| 项 | 状态 |
+| --- | --- |
+| 部署顺序 | oci → rpi4-switch → omen15；oci 先用 `nh os test`，重启即还原 |
+| rpi4-switch 限速 | 第一次真正运行。VM：切换系统时不会启动这两个新 unit，因为设备早已存在；要重启，或 `systemctl start sqm-wan sqm-lan`。之后测一次上下行 |
+| omen15：电源档位、`ethtool eno1`、独显运行时挂起 | 只能在本机观察 |
+| omen15：LACT 设置 | `/etc/lact` 不在保留列表里：在里面改的设置重启后丢失 |
+| omen15：持久化路径里的残留 | `unbound`、`docker`、`libvirt`、`cloudflare-warp`、`cni` 和 RSA 主机密钥不再挂载；先看内容（`libvirt` 里可能有虚拟机磁盘），再手动删除 |
+| 告警 | 备份 unit 失败时没有告警（全仓库没有 `OnFailure`） |
+| `proxy.nix` 和 headscale 里的 `149.112.112.11` | 这个 Quad9 地址会把客户端网段发给权威服务器；`9.9.9.9` 不会 |
+| 过宽的 Flatpak 权限 | Bottles `host`，LocalSend 和 GoldenDict `home`，KeePassXC `/run/user` |
+| LibreWolf 是 Flatpak 版（`utils/backup/flatpak.txt`） | 浏览器沙箱比 `pkgs.librewolf` 弱；换的时候要把 `~/.var/app/io.gitlab.librewolf-community` 里的配置一起搬过去 |
+| oci 的 `usbguard` | 跑在没有 USB 设备的云主机上 |
 
 已部署：无。
 

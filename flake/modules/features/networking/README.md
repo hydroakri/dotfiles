@@ -8,9 +8,9 @@
 |---|---|
 | `modules.proxy.singbox.enable` | 启用 sing-box 作为代理后端。 |
 | `modules.proxy.singbox.tun` | 启用系统级 TUN 接管（`dns_mode=hijack`），而非仅本地 SOCKS/HTTP 代理(`mixed-in`)。TUN 关闭时，未显式配置走 `127.0.0.1:1080` 的应用不受任何分流规则影响，直接裸连——这是有意的降级路径，不是缺陷。 |
-| `modules.proxy.singbox.dns` | sing-box 作为系统解析器：`resolv.conf` 是静态 `127.0.0.1`，由 `dns-in` 入站（`127.0.0.1:53`）应答（fakeip、`dns.rules`）；NetworkManager `dns=none`，不写 `resolv.conf`；unbound 关闭以腾出 53 端口，只服务于它的 dnscrypt-proxy 一并关闭（`core.nix` 的这两个用户随之不再创建）；sing-box 服务加 `CAP_NET_BIND_SERVICE`（绑 53、68），防火墙放行 UDP 68。局域网和探测域名由 `dns-system`（`type=dhcp`，向网卡所在 DHCP 取 DNS）解析。需要 `tun`，默认关；`rpi4-side-gateway` 也引入本模块，保持关。 sing-box 停止时系统 DNS 无应答，无回退；captive portal 态（`desktop.nix` dispatcher）停 sing-box 前把 `resolv.conf` 临时写成 DHCP DNS，恢复时 `resolvconf -u`。 排除在 tun 之外的 uid（xray-client、tor）的系统 DNS 查询同样进入 `dns-in` 并得到 fakeip，其出站不进 tun，所以这类进程不能用主机名形式的解析器：xray 的 `echConfigList` 解析器写 `udp://127.0.0.1`，查询落到 `dns.rules` 的 HTTPS 规则（`dns-quad9`，真实 ECH 配置）。 已验证：重启后 `dig www.wikipedia.org @127.0.0.1` 返回 fakeip，`ping.archlinux.org` 经 `dns-system` 返回真实地址，NM 连通性 `full`，经 xray 出站访问 `cdn-cgi/trace` 得 `warp=on`。未验证：换 Wi-Fi 后 `dhcp` 服务器是否重新取 DNS、captive portal 实际流程。 `dhcp` 服务器的 DHCP 回复发往 UDP 68，不放行则超时（实测：放行前 `context deadline exceeded`，放行后取得网关 DNS）。 |
+| `modules.proxy.singbox.dns` | sing-box 作为系统解析器：`resolv.conf` 是静态 `127.0.0.1`，由 `dns-in` 入站（`127.0.0.1:53`）应答（fakeip、`dns.rules`）；NetworkManager `dns=none`，不写 `resolv.conf`；unbound 关闭以腾出 53 端口（`core.nix` 的 unbound 用户随之不再创建）；sing-box 服务加 `CAP_NET_BIND_SERVICE`（绑 53、68），防火墙放行 UDP 68。局域网和探测域名由 `dns-system`（`type=dhcp`，向网卡所在 DHCP 取 DNS）解析。需要 `tun`，默认关；`rpi4-side-gateway` 也引入本模块，保持关。 sing-box 停止时系统 DNS 无应答，无回退；captive portal 态（`desktop.nix` dispatcher）停 sing-box 前把 `resolv.conf` 临时写成 DHCP DNS，恢复时 `resolvconf -u`。 排除在 tun 之外的 uid（xray-client、tor）的系统 DNS 查询同样进入 `dns-in` 并得到 fakeip，其出站不进 tun，所以这类进程不能用主机名形式的解析器：xray 的 `echConfigList` 解析器写 `udp://127.0.0.1`，查询落到 `dns.rules` 的 HTTPS 规则（`dns-quad9`，真实 ECH 配置）。 已验证：重启后 `dig www.wikipedia.org @127.0.0.1` 返回 fakeip，`ping.archlinux.org` 经 `dns-system` 返回真实地址，NM 连通性 `full`，经 xray 出站访问 `cdn-cgi/trace` 得 `warp=on`。未验证：换 Wi-Fi 后 `dhcp` 服务器是否重新取 DNS、captive portal 实际流程。 `dhcp` 服务器的 DHCP 回复发往 UDP 68，不放行则超时（实测：放行前 `context deadline exceeded`，放行后取得网关 DNS）。 |
 | `modules.proxy.singbox.killSwitch.enable` | 独立 nft 表 `sing-box-killswitch`（`sing-box-killswitch.service`），对普通用户（uid 1000-59999）发往公网、且最终不经 `lo`/`tun0`/`tailscale0` 的包在 postrouting 钩子 drop。drop 规则正向匹配 uid（`meta skuid 1000-59999 drop`）：RST、TIME_WAIT 的 ACK/FIN 等无归属 socket 的包取不到 uid，规则不匹配，走默认放行（live 日志 150 条命中全是这类包，用反向 `skuid != ... accept` 写法它们会被丢掉）。必须是 postrouting：output 钩子里 `oifname` 是 sing-box 打标记重路由**之前**的网卡，TUN 流量和重定向到 127.0.0.1 的 TCP 都显示为物理网卡，会被误杀（实测：用 output 钩子部署后 TUN 正常运行时用户会话断网）。放行：私网/链路本地/多播（对应 `geoip-private` 绕过 TUN）、uid 范围外的进程（root/sing-box/unbound/dnscrypt-proxy/tor 本来就直连）。需要 `tun=true`（断言）。sing-box 停止期间用户会话无公网，TCP 表现为超时（postrouting 不能 reject），UDP 立即 EPERM；手动停 sing-box 要连 `sing-box-killswitch.service` 一起停。范围外的 uid（systemd DynamicUser、subuid 容器进程）和绑定物理网卡的程序不受保护。验证：真实 sing-box（auto_redirect + strict_route、双栈 TUN）在网络命名空间里、用 uid 1000 客户端测 IPv4/IPv6 的 TCP/UDP——运行时通过、停止时拦截、重启后恢复、私网豁免；未在 omen15 上实测。 |
-| `boot.kernel.sysctl` rp_filter | TUN 需要放松反向路径过滤到 `2`（loose）以支持非对称路由（如游戏 UDP）；用 `mkOverride 900` 显式盖过 `security.nix` 的 `mkOverride 950`（数字越小优先级越高）。只写 `all` 和 `default`：生效值是 max(`all`, 接口)，`security.nix` 给各接口写的 `1` 不影响结果。 |
+| `boot.kernel.sysctl` rp_filter | TUN 需要放松 `net.ipv4.conf.*.rp_filter` 到 `2`（loose）以支持非对称路由（如游戏 UDP）；用 `mkOverride 900` 显式盖过 `security.nix` 的 `mkOverride 950`（数字越小优先级越高）。 |
 
 ## HTTP 客户端 (`http_clients`)
 
@@ -200,7 +200,7 @@
 
 | 设置 | Tradeoff |
 |---|---|
-| `after`/`wants` 含 `unbound`、`dnscrypt-proxy`、`tor`（各自启用时） | 启动顺序依赖，不代表运行时依赖这些服务的 DNS 解析结果（见 `dns-system` 那行，本机 `type=local` 不经过 unbound 管道）。 |
+| `after`/`wants` 含 `unbound`/`dnscrypt-proxy`（+ 条件性 `tor`（`tor.enable`）） | 启动顺序依赖，不代表运行时依赖这些服务的 DNS 解析结果（见 `dns-system` 那行，本机 `type=local` 不经过 unbound 管道）。 |
 | sops secret（`proxy.nix`/`proxy-nodes.nix`） | `restartUnits = sing-box.service`（`singbox.enable` 时）：secret 变化会重启 sing-box。 |
 | 断言 | 每个 selector 的候选必须是已有 outbound/endpoint 的 tag；`proxy.nix` 里 `rs` 的每个 rule-set 必须列入 `ruleSetTags`。 |
 | `AmbientCapabilities`/`CapabilityBoundingSet` = `CAP_NET_ADMIN` + `CAP_NET_RAW`，`DeviceAllow = /dev/net/tun rw` | 无条件授予：Tailscale 端点的 `system_interface` 在 `tun=false` 时也要创建 TUN 网卡。列表首项为空串用来重置：上游 unit 自带 `CAP_DAC_READ_SEARCH`（能读 `/run/secrets`）、`CAP_SYS_PTRACE`、`CAP_NET_BIND_SERVICE`，systemd 对重复赋值是合并，不写空串就会保留（`systemctl show` 实测）。`CAP_NET_RAW` 为 ICMP 保留。代价：所有开 sing-box 的主机不再有按 `tun` 区分的最小权限。 |
@@ -226,7 +226,7 @@
 | 项 | 事实 |
 |---|---|
 | 开关 | `modules.networking.sqm.enable`，`core.nix` 导入，默认关闭。 |
-| 触发 | 每个接口一个 oneshot unit（`sqm-wan`、`sqm-lan`），绑定到接口的 `.device`：不管接口由谁管理都会运行，USB 网卡重新插上后再运行一次；停止 unit 即撤掉 qdisc。 |
+| 触发 | 每个接口一个 oneshot unit（`sqm-wan`、`sqm-lan`），绑定到接口的 `.device`：不管接口由谁管理都会运行，USB 网卡重新插上后再运行一次；停止 unit 即撤掉 qdisc。切换系统时不会启动新增的 unit（设备早已存在），首次启用后要重启或 `systemctl start sqm-wan sqm-lan`。 |
 | WAN（上传） | `wanInterface` 上 CAKE：`diffserv4 triple-isolate wash ack-filter nat`。 |
 | LAN（下载） | `lanInterface` 上 CAKE：`besteffort triple-isolate wash nat`；`lanInterface == wanInterface` 时（如单网卡 Wi-Fi）只应用 WAN 一侧。 |
 | 网卡卸载 | 目标接口关闭 GRO/GSO/TSO/LRO；`wl*` 接口仅关闭 GRO。 |
@@ -243,7 +243,7 @@
 | DHCP | `dhcp.enable`：dnsmasq 仅做 DHCP/RA（`port=0`，不提供 DNS），绑定第一个 LAN 接口，默认范围 `<LAN 前缀>.10,.100,24h`；`port=0` 时 dnsmasq 不会把自己通告为 DNS，故显式下发 `option:dns-server,<lan.ipv4Address>`（指向本机解析器）；关闭 `resolved`。 |
 | NAT | `nat.enable`：`networking.nat`，外部接口为 WAN（VLAN 时为 VLAN 接口）。 |
 | MSS | `mssClamping.enable`：mangle `POSTROUTING` 加 `TCPMSS`；`mss = null` 时 `--clamp-mss-to-pmtu`，IPv4 和 IPv6 都加；给定数值时只加 IPv4（IPv6 头多 20 字节，同一个值不通用）。 |
-| 转发过滤 | `forwardFilter.enable`（默认关）：FORWARD 链里 WAN 进来的新连接一律丢弃，放行 `ESTABLISHED,RELATED,DNAT` 和 `allowedTCPPorts`/`allowedUDPPorts`。`networking.nat` 不提供这一层：FORWARD 默认策略是 ACCEPT，局域网设备拿到公网 IPv6 地址后，它们的每个监听端口都能从公网直接连。DHCPv6-PD 的主机应当打开。 |
+| WAN → LAN | 不过滤：FORWARD 默认策略是 ACCEPT，`networking.nat` 只处理 IPv4 映射。局域网设备有公网 IPv6 地址，公网可以主动连它们的任何监听端口（BT 入站靠这个），能挡的只有设备自己的防火墙。 |
 | 断言 | DHCP 或 NAT 启用时 `lan.interfaces` 不能为空。 |
 | sysctl/tuned | `ip_forward` 及 IPv6 forwarding 置 1（`mkOverride 950`）；tuned profile `network-latency`（`mkOverride 900`，仍可被 `modules.server.tunedProfile` 覆盖）；`checkReversePath` 为 `mkDefault false`。 |
 
@@ -253,7 +253,7 @@
 |---|---|
 | `rpi4-switch` 子网路由器 | `services.tailscale`：`extraUpFlags` 只在登录时运行，所以只放 `--login-server`；`--advertise-routes=192.168.10.0/24` 和 `--accept-dns=false` 放 `extraSetFlags`（每次启动重放）；`useRoutingFeatures = "server"` 显式声明转发。路由要在 headscale 里 `approve-routes`。 |
 | `rpi4-switch` 防火墙 | 对 WAN 放行 TCP 22、UDP 41641（`openFirewall`）；LAN 接口信任。tailnet 入站**不被** NixOS 防火墙过滤（实测：TCP 53 不在放行列表中，tailnet 内两台机器仍能连上）；暴露面靠各服务自己的认证：sshd 只认公钥、unbound 的 `access-control` 拒绝 `100.64.0.0/10`、HA 自带登录。DHCPv6 回包由 NixOS 防火墙内置规则处理，未单独声明端口。 |
-| `oci` 的 `--accept-routes` | `extraSetFlags`，使 oci 能经 Pi 访问 `192.168.10.0/24`。不用 `useRoutingFeatures = "client"`：它把反向路径过滤放松为 `loose`。`rp_filter=1` 下尚未复测（此前的连通测试是在实际生效值为 `2` 时做的）。 |
+| `oci` 的 `--accept-routes` | `extraSetFlags`，使 oci 能经 Pi 访问 `192.168.10.0/24`。不用 `useRoutingFeatures = "client"`：它把反向路径过滤放松为 `loose`。两端 `rp_filter=1` 也实测可用（网络命名空间里的真实 tailscaled 与 headscale）；目前实际生效值是 `2`。 |
 | 使用方 | 在 LAN 外的节点才开 accept-routes；LAN 内节点开启会与本地网段冲突。 |
 | 验证范围 | oci 到 HA（8123）、LIFX（`192.168.10.85`）、LAN 内另一台主机（22）TCP 通；手机未测。 |
 
@@ -272,7 +272,6 @@
 | 开关 | `modules.warp.enable`：启用 `services.cloudflare-warp`，MDM policy 来自 sops secret `warp_mdm`（`secrets.yaml`）。 |
 | 落盘方式 | warp-svc 以 `O_NOFOLLOW` 打开 `mdm.xml`，sops 的符号链接会 `ELOOP`；`preStart` 把 secret 复制为 `/var/lib/cloudflare-warp/mdm.xml` 真实文件。 |
 | 重启 | `warp_mdm` 变化时重启 `cloudflare-warp.service`。 |
-| 防火墙 | 上游模块默认放行入站 UDP 2408；那是 Cloudflare 一侧的端口，客户端只主动外连，因此关闭。 |
 | 全局隧道 | `modules.warp.fullTunnel`（默认关）：`preStart` 把 `service_mode` 强制写成 `warp`，并把 unbound 收窄到回环（WARP DNS 代理要绑 `127.0.2.2/3:53`，通配 `:53` 会冲突）。oci 共用同一 secret，不开。 |
 | 与 sing-box 的关系 | 独立于 `proxy-nodes.nix` 里 sing-box 内置的 `warp-<设备名>` WireGuard endpoint。 |
 | 与 Tailscale 的关系 | 代理模式（`fullTunnel` 关，`warp-cli settings` 显示 `WarpProxy on port 40000`）不创建 `CloudflareWARP` 网卡、策略路由和防火墙规则，omen15 上实测 Tailscale 直连、MagicDNS、HA 都正常，sing-box 的 `🔒 zerotrust`（`127.0.0.1:40000`）经它出去 `warp=on`。全局隧道下不能共存：`inet cloudflare-warp` 的 `input`/`output` 链默认丢弃，只放行排除列表里的目的地；Tailscale 引擎的套接字绑定在物理网卡上，到对端公网地址和 DERP 的包被丢弃，只有控制面经隧道登录成功，数据面不通。同时 WARP 把 `/etc/resolv.conf` 改成 `127.0.2.2/3`，绕过 unbound，MagicDNS 失效。想共存需要把所有对端公网地址加进排除列表，不可行。 |
