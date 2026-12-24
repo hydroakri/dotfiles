@@ -60,7 +60,6 @@
       # ip_local_port_range 不覆盖——ANSSI 收窄攻击面优先于服务器出站端口容量
       "net.ipv4.tcp_fin_timeout" = lib.mkOverride 900 30;
       "net.ipv4.tcp_notsent_lowat" = lib.mkOverride 900 131072;
-      "net.netfilter.nf_conntrack_tcp_timeout_established" = lib.mkOverride 900 1800;
     };
     services.irqbalance.enable = lib.mkDefault true;
     services.fail2ban.enable = lib.mkDefault true;
