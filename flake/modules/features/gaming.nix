@@ -71,8 +71,13 @@
     enable = lib.mkOverride 900 true;
     config = {
       default_sched = lib.mkOverride 900 "scx_lavd";
-      # Loader's Auto default is --autopilot, which conflicts with --autopower.
-      scheds.scx_lavd.auto_mode = [ "--autopower" ];
+      # Loader's Auto default is --autopilot, which conflicts with --autopower. The list replaces the whole default,
+      # so its other flag is repeated: 500us slices (not 5ms) on a CPU that also runs pinned tasks.
+      scheds.scx_lavd.auto_mode = [
+        "--autopower"
+        "--pinned-slice-us"
+        "500"
+      ];
     };
   };
 
