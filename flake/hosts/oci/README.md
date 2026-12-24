@@ -9,7 +9,7 @@
 | Secret                                                                    | 從哪拿                                                                                                                                                          |
 | ------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `cf_oracle`                                                               | Cloudflare API Token,DNS 編輯權限,`hydroakri.cc` 這個 zone                                                                                                      |
-| `r2_access_key_id` / `r2_secret_access_key` / `r2_endpoint` / `r2_bucket` | Cloudflare R2 → Manage API Tokens,**all-buckets** scope(webdav 備份 + 所有 restic 備份都靠這組)                                                                |
+| `r2_access_key_id` / `r2_secret_access_key` / `r2_endpoint` / `r2_bucket` | Cloudflare R2 → Manage API Tokens,**all-buckets** scope(webdav 備份 + vaultwarden restic 都靠這組)                                                              |
 | `r2_bucket_attic`                                                         | R2 裡另一個獨立 bucket 的名稱(atticd 專用,見下方遷移步驟)                                                                                                       |
 | `r2_bucket_ente`                                                          | R2 裡另一個獨立 bucket 的名稱(ente 的照片/影片/縮圖 blob 專用)                                                                                                  |
 | `ente_key_encryption` / `ente_key_hash`                                   | 本機生成,32/64 bytes random,standard base64(`openssl rand -base64 32`,hash 用 64):**建第一個帳號後就不能換**                                                    |
@@ -98,26 +98,8 @@ Developer Services → Email Delivery:
 ## 6. R2 資料復原(災難復原情境用,平時不用管)
 
 - **atticd**:全新 bucket 用 Cloudflare R2 的 **Data Migration** 功能從舊資料搬,或直接讓它冷啟動重建(binary cache 本來就是可重建的衍生資料,不算真正的資料遺失)
-- **webdav 本地資料**(`/var/lib/dav-storage`):`rclone copy r2:$R2_BUCKET_NAME/webdav-backup /var/lib/dav-storage -P`。被覆蓋或刪掉的檔案在 `webdav-trash/<日期>/` 裡留 30 天,誤刪從那裡 `rclone copy` 回來
+- **webdav 本地資料**(`/var/lib/dav-storage`):`rclone copy r2:$R2_BUCKET_NAME/webdav-backup /var/lib/dav-storage -P`
 - **vaultwarden**:`sudo restic-vaultwarden restore latest --target /var/lib/vaultwarden-restore`,restic 密碼是 `restic_vaultwarden_password`,丟了就真的救不回來
-- **headscale / ntfy / Uptime Kuma / Miniflux**(`state-backup.nix`):restic 密碼與 synapse 共用,是 `restic_synapse_password`。先 `nh os switch` 讓服務跑起來一次(建好使用者、目錄和空的 Miniflux 資料庫),再用 root shell(`doas -s`)執行:
-
-  ```bash
-  systemctl stop headscale ntfy-sh uptime-kuma miniflux
-  restic-state restore latest --target /var/lib/state-restore
-  r=/var/lib/state-restore/var/lib
-  put() { rm -f "$2" "$2"-wal "$2"-shm; install -m 600 "$1" "$2"; chown --reference="$(dirname "$2")/." "$2"; }
-  put $r/sqlite-state-backup/headscale.db /var/lib/headscale/db.sqlite
-  put $r/headscale/noise_private.key /var/lib/headscale/noise_private.key
-  put $r/sqlite-state-backup/ntfy.db /var/lib/ntfy-sh/user.db
-  put $r/sqlite-state-backup/uptime-kuma.db /var/lib/uptime-kuma/kuma.db
-  runuser -u postgres -- dropdb miniflux
-  runuser -u postgres -- createdb -O miniflux miniflux
-  runuser -u postgres -- psql -v ON_ERROR_STOP=1 -q miniflux < $r/miniflux-db-backup/miniflux.sql
-  systemctl start headscale ntfy-sh uptime-kuma miniflux
-  ```
-
-  `put` 會連舊的 `-wal`/`-shm` 一起刪掉:留著的話 SQLite 會把舊 WAL 重放到還原的資料庫上。少了 `noise_private.key`,所有 tailscale 節點都得重新登入。某一個資料庫匯出失敗時,備份照常上傳它的上一份快照,失敗的 unit 留在 `systemctl --failed`
 - **Stalwart 邮件**:`sudo restic-stalwart-mail restore latest --target /var/lib/stalwart-mail-restore`,restic 密碼是 `restic_stalwart_password`
 - **Bluesky PDS**:`sudo restic-bluesky-pds restore latest --target /var/lib/pds-restore`,restic 密碼是 `restic_pds_password`,連同帳號金鑰(PLC rotation key)一起在裡面,丟了等於丟了 handle 的控制權
 - **ente 資料庫**(全新機器/災難復原情境,順序很重要):

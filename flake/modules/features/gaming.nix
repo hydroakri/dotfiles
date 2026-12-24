@@ -40,6 +40,7 @@
     settings = {
       general = {
         renice = 10;
+        ioprio = 0;
         reaper_freq = 5;
         desiredgov = "performance";
         igpu_desiredgov = "powersave";
@@ -56,6 +57,7 @@
       };
     };
   };
+  environment.sessionVariables.WINEFSYNC = lib.mkDefault "1";
   # A hold, not `set`: power-profiles-daemon restores the previous profile when the unit stops.
   systemd.user.services.gamemode-power-profile =
     lib.mkIf config.services.power-profiles-daemon.enable
@@ -79,19 +81,33 @@
     };
   };
 
-  # Steam runs as a Flatpak, so programs.steam.*.openFirewall above does not apply here.
+  # Game servers are hosted on this machine; 27036 and 27037 are Steam Remote Play, 27040 its local transfers,
+  # 53317 LocalSend. Steam runs as a Flatpak, so programs.steam.*.openFirewall above opens nothing.
   networking.firewall = {
     allowedTCPPorts = [
-      27036 # Steam Remote Play
-      27040 # Steam local network game transfers
-      53317 # LocalSend
+      5222
+      25565
+      27015
+      27036
+      27037
+      27040
+      53317
     ];
-    allowedUDPPorts = [ 53317 ];
+    allowedUDPPorts = [
+      7777
+      27015
+      27031
+      27036
+      53317
+    ];
     allowedUDPPortRanges = [
       {
-        # Steam Remote Play and peer discovery
         from = 27031;
         to = 27036;
+      }
+      {
+        from = 8000;
+        to = 8010;
       }
     ];
   };

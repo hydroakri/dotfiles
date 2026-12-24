@@ -58,6 +58,7 @@
           # ======= 5. 系统与搜索 (对应 PG 清单最后部分) =======
           "SearchSuggestEnabled" = false; # Uncheck search suggestions
           "BackgroundModeEnabled" = false; # Uncheck background apps
+          "SafeBrowsingExtendedReportingEnabled" = false;
           "SpellCheckServiceEnabled" = false;
           "EnableMediaRouter" = false; # 彻底禁用 Chromecast 相关的 Media Router
           "PasswordManagerEnabled" = false; # 完全禁用密码管理器（含保存提示）

@@ -92,7 +92,6 @@
         "/var/lib/lastlog"
         "/var/lib/btrfs" # scrub 状态，`btrfs scrub status/resume` 靠它
       ]
-      ++ lib.optional config.services.lact.enable "/etc/lact" # 在 LACT 界面里改的设置
       ++ lib.optional config.virtualisation.podman.enable "/var/lib/containers"
       ++ lib.optional config.virtualisation.docker.enable "/var/lib/docker"
       ++ lib.optionals config.virtualisation.libvirtd.enable [

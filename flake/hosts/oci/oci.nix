@@ -17,7 +17,6 @@
     ../../modules/server.nix
 
     ./stalwart.nix
-    ./state-backup.nix
 
     # Feature modules
     ../../modules/features/performance.nix
@@ -1025,20 +1024,10 @@
         Group = "nginx";
       };
       script = ''
-        remote="r2:$R2_BUCKET_NAME"
-        # sync 会把本地的删除和覆盖一并同步过去；旧版本先移到 webdav-trash/<日期>，保留 30 天
-        ${pkgs.rclone}/bin/rclone sync /var/lib/dav-storage "$remote/webdav-backup" \
-          --backup-dir "$remote/webdav-trash/$(date -u +%F)" \
+        ${pkgs.rclone}/bin/rclone sync /var/lib/dav-storage r2:$R2_BUCKET_NAME/webdav-backup \
           --transfers 8 \
           --s3-upload-concurrency 8 \
           --s3-chunk-size 16M
-        # 按目录名判断过期：对象的 mtime 是文件原来的修改时间，--min-age 会删错
-        cutoff=$(date -u -d '30 days ago' +%F)
-        ${pkgs.rclone}/bin/rclone lsf --dirs-only "$remote/webdav-trash" | while read -r day; do
-          if [[ "$day" < "$cutoff" ]]; then
-            ${pkgs.rclone}/bin/rclone purge "$remote/webdav-trash/$day"
-          fi
-        done
       '';
     };
     systemd.timers.rclone-webdav-backup = {

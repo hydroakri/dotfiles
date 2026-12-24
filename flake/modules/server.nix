@@ -33,7 +33,16 @@
       # covered by that option, so it still needs a direct assignment here.
       "net.ipv6.conf.all.use_tempaddr" = lib.mkOverride 900 0;
 
-      # 套接字缓冲区上限在 performance.nix；tcp_mem 留给内核按内存大小算（单位是页）
+      # optimize bufferbloat
+      # 下面前 5 行（backlog/rmem_max/wmem_max/tcp_rmem/tcp_wmem）被 performance.nix 的
+      # mkOverride 950 压制，从未生效；暂无实测理由证明服务器场景需要更小缓冲区，保留作改动提醒，不提优先级。
+      # tcp_mem 与 netdev_budget* 无人覆盖，是实际生效的。
+      "net.core.netdev_max_backlog" = lib.mkDefault 2000;
+      "net.core.rmem_max" = lib.mkDefault 4194304;
+      "net.core.wmem_max" = lib.mkDefault 4194304;
+      "net.ipv4.tcp_rmem" = lib.mkDefault "4096 87380 4194304";
+      "net.ipv4.tcp_wmem" = lib.mkDefault "4096 87380 4194304";
+      "net.ipv4.tcp_mem" = lib.mkDefault "4194304 4194304 4194304";
       "net.core.netdev_budget" = lib.mkDefault 600;
       "net.core.netdev_budget_usecs" = lib.mkDefault 8000;
 

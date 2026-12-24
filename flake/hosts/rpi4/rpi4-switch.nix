@@ -88,18 +88,6 @@
         };
         nat.enable = true;
         mssClamping.enable = true;
-        # LAN hosts have global IPv6 addresses (ia_pd below). Open ports: Motrix on omen15.
-        forwardFilter = {
-          enable = true;
-          allowedTCPPorts = [
-            21301
-            29120
-          ];
-          allowedUDPPorts = [
-            26701
-            29120
-          ];
-        };
       };
     };
 

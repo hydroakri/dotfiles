@@ -97,10 +97,8 @@
           "net.ipv4.conf.default.log_martians" = lib.mkOverride 950 1;
           # 严格模式 (1)，这是安全的默认基线
           # (如果开启了透明代理，proxy.nix 会自动将其覆盖为松散模式 2)
-          # 生效值是 max(all, 接口)；systemd 50-default.conf 用 conf.*=2 设接口值，必须用同一个 glob key 覆盖
           "net.ipv4.conf.all.rp_filter" = lib.mkOverride 950 1;
           "net.ipv4.conf.default.rp_filter" = lib.mkOverride 950 1;
-          "net.ipv4.conf.*.rp_filter" = lib.mkOverride 950 1;
           # 禁止接受 ICMP 重定向 (防止中间人攻击篡改路由表)
           # 普通主机不需要接受重定向，除非充当路由器
           "net.ipv4.conf.*.accept_redirects" = lib.mkOverride 950 0;
@@ -243,16 +241,24 @@
     systemd.settings.Manager = {
       DefaultLimitNOFILE = "2048:2097152";
       DumpCore = false;
-      # 只在桌面缩短；服务器上的数据库/邮件服务需要默认 90s 完成落盘，超时会被 SIGKILL
-      DefaultTimeoutStopSec = lib.mkIf config.services.displayManager.enable "10s";
+      DefaultTimeoutStopSec = "10s";
     };
+    # systemd.user.settings.Manager = {
+    #   DefaultLimitNOFILE = "1024:1048576";
+    #   DumpCore = false;
+    #   DefaultTimeoutStopSec = "10s";
+    # };
     # systemd-pstore 没有对应的 NixOS 选项包装，直接写配置文件；关闭跨重启崩溃
     # 信息持久化（EFI pstore/ACPI ERST），与已有的 "erst_disable" 内核参数呼应
     environment.etc."systemd/pstore.conf.d/hardening.conf".text = ''
       [PStore]
       Storage=none
     '';
-    # 不要设 SYSTEMD_SULOGIN_FORCE=1：它在 root 被锁定时跳过密码直接给 root shell
+    # root 没有密码时，rescue/emergency 不问密码直接给 root shell（设过密码则仍会询问）；留作启动失败时的本机急救入口
+    systemd.services.rescue.serviceConfig.Environment = "SYSTEMD_SULOGIN_FORCE=1";
+    systemd.services.emergency = lib.mkIf config.systemd.enableEmergencyMode {
+      serviceConfig.Environment = "SYSTEMD_SULOGIN_FORCE=1";
+    };
     # 核心系统服务内存 cgroup 保底，防止内存压力下被过度压缩（grapheneos-infra；
     # 未用 systemd-oomd，这里纯粹是内存 cgroup 权重，不依赖 oomd）
     systemd.slices."-".sliceConfig = {

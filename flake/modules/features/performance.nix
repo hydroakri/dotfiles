@@ -210,9 +210,12 @@ in
       enable = lib.mkDefault true;
       config.default_sched = lib.mkDefault "scx_rusty";
     };
-    # No ananicy: children inherit nice, so its rules rank apps started by the compositor (-12) above games, and
-    # GameMode only renices a process that is still at 0. Builds get a lower share through the daemon's own option.
-    nix.daemonCPUSchedPolicy = lib.mkIf config.services.displayManager.enable (lib.mkDefault "idle");
+    # Process priority optimization (desktop only — cachyos rules target interactive workloads)
+    services.ananicy = lib.mkIf config.services.displayManager.enable {
+      enable = lib.mkDefault true;
+      package = pkgs.ananicy-cpp;
+      rulesProvider = pkgs.ananicy-rules-cachyos;
+    };
     # 逐键 mkDefault：整个 attrset 用一个 mkDefault 时，任何模块以普通优先级写了其中一个键，其余键全部丢失
     services.journald.settings.Journal = {
       SystemMaxUse = lib.mkDefault "64M";
@@ -237,5 +240,8 @@ in
         RandomizedDelaySec = "1h";
       };
     };
+    environment.systemPackages = [
+      pkgs.hdparm # udev rules require hdparm
+    ];
   };
 }
