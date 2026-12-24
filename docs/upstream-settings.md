@@ -451,7 +451,6 @@ Other changes
 | omen15: the Nitrokey in `allowed_signers` | git could not verify the commits signed with it |
 | omen15: UDP 26701 open next to 21301 | Motrix' DHT port |
 | omen15: state kept over reboots only for enabled services | Added: backlight level, btrfs scrub state. Dropped: the RSA host key, which sshd does not offer |
-| `nix-cachyos-kernel` input and `cache.lantian.pub` removed | The kernel was no longer used; a trusted cache key can hand any binary to the root daemon |
 | KSM only with libvirtd, fwupd only on x86, pcscd only on desktops | Nothing on the other hosts uses them |
 
 Reviewed and kept by the owner's decision
@@ -471,6 +470,7 @@ Reviewed and kept by the owner's decision
 | All hosts: `DefaultTimeoutStopSec=10s` | Databases and mail get SIGKILL 10 s after a stop |
 | All hosts: fail delay only on `login` | `su` and `doas` answer after the 2 s of `pam_unix` |
 | oci: no further backups | No copy elsewhere: headscale (with its noise key), ntfy, Uptime Kuma, Miniflux, the Minecraft world; on rpi4-switch Home Assistant. A file deleted in WebDAV disappears from its copy on R2 with the next daily sync |
+| `cache.lantian.pub` (omen15, home-manager, CI) and the `nix-cachyos-kernel` input | No host uses its packages now; kept for a return to the CachyOS kernel. Address and key equal upstream's `docs/binary-cache.md`. `overlays.pinned` yields the store path that upstream builds, so the cache can hit; a `nixpkgs.follows` on the input would end that |
 
 Open items
 

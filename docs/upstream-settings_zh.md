@@ -420,7 +420,6 @@ OpenBSD、Tails(共 9 个)。过程/工具类记录(修的 bug、查过但没结
 | omen15：`allowed_signers` 加上 Nitrokey | git 原先验证不了用它签的提交 |
 | omen15：在 21301 之外开放 UDP 26701 | Motrix 的 DHT 端口 |
 | omen15：只为启用的服务保留跨重启的状态 | 新增：背光亮度、btrfs scrub 状态。去掉：RSA 主机密钥，sshd 不提供它 |
-| 移除 `nix-cachyos-kernel` 输入和 `cache.lantian.pub` | 该内核已不再使用；受信任的缓存密钥可以把任意二进制交给 root 守护进程 |
 | KSM 只随 libvirtd、fwupd 只在 x86、pcscd 只在桌面 | 其他主机上没有东西用它们 |
 
 复查过，由仓库主人决定保留
@@ -440,6 +439,7 @@ OpenBSD、Tails(共 9 个)。过程/工具类记录(修的 bug、查过但没结
 | 全部主机：`DefaultTimeoutStopSec=10s` | 数据库和邮件在停止 10 秒后被 SIGKILL |
 | 全部主机：只有 `login` 有密码错误延迟 | `su` 和 `doas` 按 `pam_unix` 自己的 2 s 返回 |
 | oci：不再增加备份 | 没有别处副本的：headscale（含 noise key）、ntfy、Uptime Kuma、Miniflux、Minecraft 世界；rpi4-switch 上是 Home Assistant。WebDAV 里删掉的文件会在下一次每日同步时从 R2 副本里消失 |
+| `cache.lantian.pub`（omen15、home-manager、CI）和 `nix-cachyos-kernel` 输入 | 目前没有主机用它的包，留着供以后换回 CachyOS 内核。地址和公钥与上游 `docs/binary-cache.md` 一致。`overlays.pinned` 算出的内核路径与上游自己构建的相同，所以能命中；给它设 `nixpkgs.follows` 就不再命中 |
 
 待办
 
