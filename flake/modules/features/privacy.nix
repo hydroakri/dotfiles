@@ -35,6 +35,9 @@
           "BraveWalletDisabled" = true; # 禁用所有 Web3 (Extensions no fallback)
           "TorDisabled" = true; # 禁用内置 Tor
           "BraveAIChatEnabled" = false; # 禁用 Leo AI
+          "BraveLocalAIEnabled" = false; # 本地 AI（历史记录语义搜索等），默认开启且会下载模型
+          "PsstEnabled" = false; # 替你改第三方网站隐私设置的工具
+          "EmailAliasesEnabled" = false;
           "BraveTalkDisabled" = true; # 禁用视频会议
           "BraveNewsDisabled" = true; # 禁用新闻流
           "BravePlaylistEnabled" = false; # 禁用播放列表
