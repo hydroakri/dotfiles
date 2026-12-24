@@ -1,5 +1,5 @@
 [Context]
-filesystems=/steam-linux;/steam-win
+filesystems=/data
 
 [Environment]
 WINEFSYNC=1
