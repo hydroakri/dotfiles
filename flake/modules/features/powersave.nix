@@ -226,6 +226,12 @@ in
     networking.interfaces = lib.genAttrs config.modules.powersave.wakeOnLan.interfaces (_name: {
       wakeOnLan.enable = lib.mkDefault false;
     });
+    # enable = false 只是不写这一项，网卡保持原状；真正关掉要在 .link 里写明 off
+    systemd.network.links = lib.listToAttrs (
+      map (
+        iface: lib.nameValuePair "40-${iface}" { linkConfig.WakeOnLan = lib.mkDefault "off"; }
+      ) config.modules.powersave.wakeOnLan.interfaces
+    );
     networking.networkmanager.wifi.powersave = lib.mkDefault true;
   };
 }
