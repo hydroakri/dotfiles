@@ -218,7 +218,7 @@ in
     };
     # 逐键 mkDefault：整个 attrset 用一个 mkDefault 时，任何模块以普通优先级写了其中一个键，其余键全部丢失
     services.journald.settings.Journal = {
-      SystemMaxUse = lib.mkDefault "64M";
+      SystemMaxUse = lib.mkDefault "500M";
       ForwardToWall = lib.mkDefault false;
       Storage = lib.mkDefault "persistent";
     };
