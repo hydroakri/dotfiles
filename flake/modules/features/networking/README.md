@@ -242,7 +242,7 @@
 | LAN | `lan.interfaces` 全部加入 `firewall.trustedInterfaces`；仅第一个接口配置 `ipv4Address`/`ipv4PrefixLength`（默认 `192.168.10.1/24`）。 |
 | DHCP | `dhcp.enable`：dnsmasq 仅做 DHCP/RA（`port=0`，不提供 DNS），绑定第一个 LAN 接口，默认范围 `<LAN 前缀>.10,.100,24h`；`port=0` 时 dnsmasq 不会把自己通告为 DNS，故显式下发 `option:dns-server,<lan.ipv4Address>`（指向本机解析器）；关闭 `resolved`。 |
 | NAT | `nat.enable`：`networking.nat`，外部接口为 WAN（VLAN 时为 VLAN 接口）。 |
-| MSS | `mssClamping.enable`：mangle `POSTROUTING` 加 `TCPMSS`；`mss = null` 时 `--clamp-mss-to-pmtu`。 |
+| MSS | `mssClamping.enable`：mangle `POSTROUTING` 加 `TCPMSS`；`mss = null` 时 `--clamp-mss-to-pmtu`，IPv4 和 IPv6 都加；给定数值时只加 IPv4（IPv6 头多 20 字节，同一个值不通用）。 |
 | 断言 | DHCP 或 NAT 启用时 `lan.interfaces` 不能为空。 |
 | sysctl/tuned | `ip_forward` 及 IPv6 forwarding 置 1（`mkOverride 950`）；tuned profile `network-latency`（`mkOverride 900`，仍可被 `modules.server.tunedProfile` 覆盖）；`checkReversePath` 为 `mkDefault false`。 |
 
@@ -261,7 +261,7 @@
 | 项 | 事实 |
 |---|---|
 | 开关 | `modules.networking.sysfsTuning.enable`，`core.nix` 导入，默认关闭。 |
-| 行为 | 经 `boot.kernel.sysfs` 写 `rx-0/rps_cpus` 与 `tx-0/xps_cpus`，值为十六进制 CPU 掩码；字段为 `null` 时不写；多队列设备的其余队列不受影响。 |
+| 行为 | udev 规则在接口 `add`/`move`（改名）事件里写 `rx-0/rps_cpus` 与 `tx-0/xps_cpus`，值为十六进制 CPU 掩码；USB 网卡重插后会重新写。字段为 `null` 时不写；多队列设备的其余队列不受影响。 |
 | 辅助 | `discover.sh` 在目标机上扫描接口，输出 `modules.networking.sysfsTuning`/`modules.networking.sqm` 建议片段。 |
 
 # warp (`warp.nix`)
