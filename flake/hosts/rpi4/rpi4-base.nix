@@ -54,7 +54,7 @@
   services.smartd.enable = false;
   services.journald.settings.Journal = {
     Storage = "volatile";
-    SystemMaxUse = "64M";
+    RuntimeMaxUse = "64M"; # SystemMaxUse 只管 /var/log/journal，volatile 下不起作用
     MaxRetentionSec = "1week";
   };
 

@@ -21,7 +21,8 @@
           "BraveGlobalPrivacyControlEnabled" = true; # 开启 GPC (Global Privacy Control)
 
           # ======= 2. 隐私与安全 (对应 PG 清单第二部分) =======
-          "DefaultJavaScriptOptimizersSetting" = 2; # Don’t allow JS optimizer compilers
+          # Don’t allow JS optimizer compilers：重 JS 的网页会变慢，放行的站点写进 JavaScriptOptimizerAllowedForSites
+          "DefaultJavaScriptOptimizerSetting" = 2;
           "WebRtcIPHandling" = "disable_non_proxied_udp"; # WebRTC IP Policy: Disable non-proxied UDP
           "BraveDeAmpEnabled" = true; # Auto-redirect AMP pages
           "BraveTrackingQueryParametersFilteringEnabled" = true; # Auto-redirect tracking URLs
@@ -34,6 +35,9 @@
           "BraveWalletDisabled" = true; # 禁用所有 Web3 (Extensions no fallback)
           "TorDisabled" = true; # 禁用内置 Tor
           "BraveAIChatEnabled" = false; # 禁用 Leo AI
+          "BraveLocalAIEnabled" = false; # 本地 AI（历史记录语义搜索等），默认开启且会下载模型
+          "PsstEnabled" = false; # 替你改第三方网站隐私设置的工具
+          "EmailAliasesEnabled" = false;
           "BraveTalkDisabled" = true; # 禁用视频会议
           "BraveNewsDisabled" = true; # 禁用新闻流
           "BravePlaylistEnabled" = false; # 禁用播放列表
