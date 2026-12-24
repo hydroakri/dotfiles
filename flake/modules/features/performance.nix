@@ -78,8 +78,7 @@ in
       # 内存压力下主动收缩接收窗口而非仅停止增长；新内核选项(6.x+)，无明显下行
       "net.ipv4.tcp_shrink_window" = lib.mkDefault 1;
       "net.netfilter.nf_conntrack_max" = lib.mkOverride 950 1048576;
-      # RFC 5382 REQ-5 下限（2h4min）；更短会让空闲长连接（IMAP IDLE、WebSocket、SSH）的入站包被防火墙丢弃
-      "net.netfilter.nf_conntrack_tcp_timeout_established" = lib.mkOverride 950 7440;
+      "net.netfilter.nf_conntrack_tcp_timeout_established" = lib.mkOverride 950 120;
 
       # VM (common)
       "vm.swappiness" = lib.mkDefault 180;
@@ -103,8 +102,6 @@ in
       # CachyOS 默认值
       "fs.file-max" = lib.mkDefault 2097152;
     };
-    # 开机预加载：net.netfilter.* 在模块加载后才存在，防火墙加载它时 systemd-sysctl 已经跑完，上面两条会被静默跳过
-    boot.kernelModules = [ "nf_conntrack" ];
     services.udev.extraRules = ''
       # NVMe SSD: 自带多队列，不需要软件调度器（CachyOS）
       ACTION=="add|change", KERNEL=="nvme[0-9]*", ENV{DEVTYPE}=="disk", ATTR{queue/scheduler}="none"
@@ -217,11 +214,10 @@ in
       package = pkgs.ananicy-cpp;
       rulesProvider = pkgs.ananicy-rules-cachyos;
     };
-    # 逐键 mkDefault：整个 attrset 用一个 mkDefault 时，任何模块以普通优先级写了其中一个键，其余键全部丢失
-    services.journald.settings.Journal = {
-      SystemMaxUse = lib.mkDefault "500M";
-      ForwardToWall = lib.mkDefault false;
-      Storage = lib.mkDefault "persistent";
+    services.journald.settings.Journal = lib.mkDefault {
+      SystemMaxUse = "64M";
+      ForwardToWall = false;
+      Storage = "persistent";
     };
     # tcp_fastopen_key 不轮换的话内核会在启动时生成一个固定 key 一直用下去
     systemd.services."tcp-fastopen-rotate-key" = {

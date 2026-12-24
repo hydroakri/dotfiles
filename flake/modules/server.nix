@@ -12,8 +12,6 @@
 
   config = {
     boot.kernelParams = [ "preempt=voluntary" ];
-    # 远程机器没有人守控制台：挂载失败时继续启动、保留 SSH，而不是停在 emergency shell
-    systemd.enableEmergencyMode = lib.mkDefault false;
     # 服务器无摄像头/Thunderbolt 硬件；桌面（omen15）保留这些驱动，故不放共享黑名单（secureblue server）
     boot.blacklistedKernelModules = [
       "ipu-bridge"
@@ -60,6 +58,7 @@
       # ip_local_port_range 不覆盖——ANSSI 收窄攻击面优先于服务器出站端口容量
       "net.ipv4.tcp_fin_timeout" = lib.mkOverride 900 30;
       "net.ipv4.tcp_notsent_lowat" = lib.mkOverride 900 131072;
+      "net.netfilter.nf_conntrack_tcp_timeout_established" = lib.mkOverride 900 1800;
     };
     services.irqbalance.enable = lib.mkDefault true;
     services.fail2ban.enable = lib.mkDefault true;

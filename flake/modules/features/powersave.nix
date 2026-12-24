@@ -135,8 +135,11 @@ in
     wakeOnLan.interfaces = lib.mkOption {
       type = lib.types.listOf lib.types.str;
       default = [ ];
-      example = [ "eno1" ];
-      description = "Ethernet interfaces to disable Wake-on-LAN on for power saving (Wi-Fi WoWLAN is not an ethtool setting)";
+      example = [
+        "wlo1"
+        "eno1"
+      ];
+      description = "Interfaces to disable Wake-on-LAN on for power saving";
     };
   };
 
@@ -220,16 +223,9 @@ in
       wantedBy = [ "multi-user.target" ];
       pathConfig.PathChanged = "/etc/localtime";
     };
-    # networking.interfaces.<n>.wakeOnLan.enable = false only omits the setting; an explicit "off" needs a link unit.
-    systemd.network.links = lib.listToAttrs (
-      map (
-        iface:
-        lib.nameValuePair "40-${iface}" {
-          matchConfig.OriginalName = iface;
-          linkConfig.WakeOnLan = lib.mkDefault "off";
-        }
-      ) config.modules.powersave.wakeOnLan.interfaces
-    );
+    networking.interfaces = lib.genAttrs config.modules.powersave.wakeOnLan.interfaces (_name: {
+      wakeOnLan.enable = lib.mkDefault false;
+    });
     networking.networkmanager.wifi.powersave = lib.mkDefault true;
   };
 }

@@ -144,7 +144,7 @@ OpenBSD、Tails(共 9 个)。过程/工具类记录(修的 bug、查过但没结
 | `journald.Storage=persistent`(新增）                                                                                              | 原来是 `auto`；强制日志落盘并跨重启保留；Kicksecure                                                                                                                                                                    |
 | `usbguard.implicitPolicyTarget=block`/`presentControllerPolicy=keep`/`deviceRulesWithPort=false`(新增）                           | Kicksecure 默认值；NixOS 模块把这几个暴露为真实可设的选项                                                                                                                                                              |
 | `usbguard.AuthorizedDefault`/`HidePII` 不采纳                                                                                     | NixOS 的 `services.usbguard` 模块是封闭的手工拼接配置,没有透传接口——这两个键根本不存在；想加就得完全绕开模块（自写 `ExecStart`）,为两个大概率本来就是默认值的开关不值得                                                |
-| `rescue.service`/`emergency.service` 的 `SYSTEMD_SULOGIN_FORCE=1`(新增）                                                          | rescue/emergency 模式强制要求 root 密码,而不是直接掉进未认证的 root shell；Kicksecure。**判断有误：root 被锁定时它跳过密码，见 2026-12-24** |
+| `rescue.service`/`emergency.service` 的 `SYSTEMD_SULOGIN_FORCE=1`(新增）                                                          | rescue/emergency 模式强制要求 root 密码,而不是直接掉进未认证的 root shell；Kicksecure                                                                                                                                  |
 | `-.slice` 的 `MemoryLow`/`MemoryMin=64M`(新增）                                                                                   | 不是 NixOS 默认行为（只有开 `systemd-oomd` 才会设）——纯内存 cgroup 保底,不依赖 oomd；grapheneos-infra                                                                                                                  |
 | `sshd` 的 `LimitNOFILE=8192` + 带退避的 `Restart=always`(新增）                                                                   | 低风险；去掉了 grapheneos-infra 的 `ManagedOOMPreference=avoid`,因为这里 `systemd.oomd.enable=false`                                                                                                                   |
 | `fstrim` 的 `interval=daily` + idle CPU/IO 调度(新增）                                                                            | 原来是 `weekly`,NixOS 和 util-linux 自带单元都没设调度优先级；grapheneos-infra                                                                                                                                         |
@@ -156,7 +156,7 @@ OpenBSD、Tails(共 9 个)。过程/工具类记录(修的 bug、查过但没结
 | `51-android.rules` 不采纳                                                                                                         | nixpkgs 自己移除了 `android-udev-rules` 包："已被 systemd 内置 uaccess 规则取代"                                                                                                                                       |
 | `titan-key.rules` 里额外的 Feitian 代工 ID(`096e:0858`/`085b`）不采纳                                                             | 确认是 Google 自家版（`18d1:5026`）,已被 `libfido2` 自带规则覆盖                                                                                                                                                       |
 | `server.nix`：`tcp_ecn=0`/`tcp_syn_retries=4`/`tcp_synack_retries=3`/`tcp_orphan_retries=6`/`tcp_retries2=8`(新增）               | 服务器自保,防半开连接耗尽资源；对口场景是 `oci`（nginx 反代 headscale/vaultwarden/atticd/ntfy-sh 等,对外暴露 80/443）——同样作用于 `rpi4-switch`/`rpi4-side-gateway`,因为它们同样 import `server.nix`；grapheneos-infra |
-| `server.nix`：`tcp_fin_timeout=30`/`tcp_notsent_lowat=131072`/`nf_conntrack_tcp_timeout_established=1800`,`mkOverride 900`(新增） | 容纳 `oci` 上大量/不稳定的外部客户端连接；grapheneos-infra。`ip_local_port_range` 不覆盖——ANSSI 收窄攻击面优先于服务器端口容量。conntrack 超时：**已被 2026-12-24 取代** |
+| `server.nix`：`tcp_fin_timeout=30`/`tcp_notsent_lowat=131072`/`nf_conntrack_tcp_timeout_established=1800`,`mkOverride 900`(新增） | 容纳 `oci` 上大量/不稳定的外部客户端连接；grapheneos-infra。`ip_local_port_range` 不覆盖——ANSSI 收窄攻击面优先于服务器端口容量                                                                                         |
 | `server.nix` 现有的 `netdev_max_backlog`/`rmem_max`/`wmem_max`/`tcp_rmem`/`tcp_wmem`/`tcp_mem`(`mkDefault`）保留原样,加注释       | 既有死代码,实际 6 行不是最初标的 5 行（第一遍漏了 `netdev_max_backlog`）——全部被 `performance.nix` 的 `mkOverride 950` 打败,从未生效过。`oci` 现在的流量级别没有强理由需要更小的值；保留但不提优先级,不悄悄删掉        |
 | GrapheneOS conntrack/缓冲区集群在桌面/路由场景不采纳（`net.core.rmem_max` 调小、`ip_local_port_range` 放宽等作为整体改动）        | 工作负载不匹配,`omen15`/`rpi4-*` 在上面 `server.nix` 相关行覆盖范围之外                                                                                                                                                |
 | `kernel.sysrq=0` 不采纳                                                                                                           | `core.nix` 已经设了 `kernel.sysrq=246`——是 curated 过的安全子集,不是内核默认值；不是 Kicksecure/secureblue 那种非黑即白的开关                                                                                          |
@@ -239,7 +239,7 @@ OpenBSD、Tails(共 9 个)。过程/工具类记录(修的 bug、查过但没结
 | `user@.service.d` cgroup `Delegate`（新增，`performance.nix`）                | 之前没复查过；让用户会话管理器（gamescope 等）能管理 `cpu`/`cpuset`/`io`/`memory`/`pids` 这几个 controller                                                                                                                    |
 | `rtkit-daemon` `LogLevelMax=info`（新增，`performance.nix`）                  | 之前没复查过；纯粹降日志噪音，无功能影响                                                                                                                                                                                      |
 | `kerver` 诊断脚本（新增，`performance.nix`）                                  | 内核版本/微架构/当前调度器信息汇总工具；用 `writeShellScriptBin` 打包，已在 omen15 上冒烟测试（正确报出 cachyos-bore-lto 内核和 scx 状态）                                                                                    |
-| `game-performance` 封装脚本——移植后当天移除                                   | 重复：`gaming.nix` 里已有的 `gamemode.settings.general.desiredprof = "performance"` 本来就会在游戏走 `gamemoderun` 期间让 gamemode 自己把 `power-profiles-daemon` 切到 performance——跟这个脚本手动做的事完全一样。**`desiredprof` 不存在，已被 2026-12-24 取代** |
+| `game-performance` 封装脚本——移植后当天移除                                   | 重复：`gaming.nix` 里已有的 `gamemode.settings.general.desiredprof = "performance"` 本来就会在游戏走 `gamemoderun` 期间让 gamemode 自己把 `power-profiles-daemon` 切到 performance——跟这个脚本手动做的事完全一样              |
 | `zink-run` 封装脚本——移植后当天移除                                           | 重复：`gaming.nix` 里已经通过 `extraCompatPackages` 引入的 SteamTinkerLaunch 自带「按游戏设置自定义环境变量」功能，能做到同样的 `MESA_LOADER_DRIVER_OVERRIDE=zink` 覆盖，还能按游戏持久化、有 GUI，不需要再装一个系统级二进制 |
 | `topmem` 被否                                                                 | 需要 `lua5_4` + `luaPackages.luv`；这个约 200 行的第三方脚本得整段打包/内联，相对已有的 `ananicy`/`scx` 工具链维护成本划不来；有真实需求再重新考虑                                                                            |
 | `dlss-swapper`/`dlss-swapper-dll` 被否                                        | 只对 NVIDIA DLSS 有意义；omen15 是 AMD（`hardware-amd.nix`）                                                                                                                                                                  |
@@ -373,56 +373,6 @@ OpenBSD、Tails(共 9 个)。过程/工具类记录(修的 bug、查过但没结
 | 不采纳：`vm.mmap_rnd_bits=30`（secureblue `340af97`） | 只在某个游戏的反作弊不接受 32 时才需要 |
 | 不采纳：移除 NVIDIA USB/UCSI 功能（bazzite `ac342b8`） | 需要 omen15 上 `lspci -d 10de:` 的输出 |
 | 不采纳：检查有没有用 Flatpak 装的浏览器（secureblue `f658f0e`） | 是检查项，不是设置 |
-
-已部署：无。
-
-### 2026-12-24（配置复查）
-
-去留由仓库主人决定，没问到的保持原样。"VM" 的含义同上。
-
-| 改了 | 原来 | 现在 |
-| --- | --- | --- |
-| journald `SystemMaxUse`、`ForwardToWall`、`Storage`（omen15、oci） | 整个 attrset 共用一个 `mkDefault`，被 nixpkgs 的 `Audit` 键压掉，三个都没生效 | 逐键 `mkDefault`，上限 500M；首次重启会清掉超出部分的旧日志 |
-| journald 上限（rpi4-*） | `SystemMaxUse` 在 `volatile` 下不起作用 | `RuntimeMaxUse=64M` |
-| conntrack `tcp_timeout_established`、`nf_conntrack_max` | `net.netfilter.*` 在模块加载后才存在，晚于开机时的 `systemd-sysctl`。VM：写 120 s，开机后是 432000 s，切换一次系统后才变成 120 s | 提前加载 `nf_conntrack`；全部主机 7440 s（RFC 5382 下限），更短会切断空闲的 IMAP、WebSocket、SSH 连接。VM：开机后就是 7440 s |
-| rpi4-switch 的 `networking-sqm`，98/23 Mbit | NetworkManager dispatcher 脚本，而两个接口都在 `networkmanager.unmanaged` 里：CAKE 从未运行 | 每个接口一个 systemd unit，绑定到设备。宽带约 100/20，实测上行低于 23 时要调低。VM：下行 83–87 Mbit/s（不限速时 590–997），上行 21–22；重新插拔后恢复。omen15 的 Wi-Fi 上，qdisc 和 offload 与原脚本的结果相同 |
-| `networking-tuning` 的 RPS/XPS 掩码 | 开机写一次，早于 USB 网卡出现 | `add` 和 `move` 事件的 udev 规则。VM：改名后的接口也生效 |
-| MSS 钳制规则 | 只管 IPv4，且每次重载防火墙都多加一条 | 两个协议族都有，先删后加。VM：重载 3 次后仍是一条 |
-| GameMode `desiredprof` | 1.8.2 没有这个键：电源档位从未变过 | `custom.start`/`end` 通过 power-profiles-daemon 占住 `performance` 档。VM：`power-saver` → `performance` → `power-saver` |
-| 单独的 `scx_lavd --autopower` | 替换了 loader 的整个参数表：绑核任务的时间片从 500 µs 变成 5 ms | 补上 `--pinned-slice-us 500` |
-| `wakeOnLan.enable=false` | 只是不写这个设置；Wi-Fi 没有对应的 ethtool 设置 | `eno1` 的 `.link` 文件写 `WakeOnLan=off`。VM：手动设成 `g` 后，下一次事件变回 `d` |
-| Brave `DefaultJavaScriptOptimizersSetting` | 策略名不存在 | `DefaultJavaScriptOptimizerSetting=2`（重 JavaScript 的网页变慢）；另外关闭本地 AI、Psst、邮箱别名 |
-| 服务器的 emergency shell | 挂载失败时停在那里，而没有人守在控制台前 | `systemd.enableEmergencyMode=false`。VM：数据盘缺失时 `multi-user.target` 和 sshd 仍能起来；`systemctl --failed` 是空的，要看 `systemctl is-active local-fs.target` |
-| omen15 的 `allowed_signers` | git 验证不了用 Nitrokey 签的提交 | 加上它的公钥 |
-| omen15：UDP 26701（Motrix 的 DHT 端口） | 没开放 | 开放，BT 需要入站连接 |
-| Tuba 的 `sockets=session-bus` | 能访问整个会话总线 | 去掉，只留 `org.freedesktop.secrets` |
-
-| 保持原样 | 事实 |
-| --- | --- |
-| rpi4-switch 的 usbguard | 开机后插入的 USB 设备一律被拦，内网口那块 USB 网卡也算：重新插拔后要重启路由器 |
-| omen15 的 `/var/tmp` | 在 4 GB 的根 tmpfs 上：太大的容器镜像或 Flatpak 会报空间不足 |
-| omen15：ASPM 和核显的电源规则 | 不只认 `Mains`：USB-C 口和无线鼠标也会上报 `POWER_SUPPLY_ONLINE`，插着电源也可能选到电池状态 |
-| omen15：屏幕亮度、btrfs scrub 状态 | 重启后不保留 |
-| omen15：全部游戏入站端口，以及 27037 | 在这台机器上开游戏服务器；Steam 远程畅玩需要 TCP 27036 和 27037 |
-| rpi4-switch：不过滤 WAN → LAN | BT 需要入站连接。内网主机有公网 IPv6 地址，能挡的只有它们自己的防火墙。VM：从 WAN 主动连内网主机的公网地址，试过的 TCP 和 UDP 端口都能连上 |
-| omen15：`rescue`/`emergency` 的 `SYSTEMD_SULOGIN_FORCE=1` | 启动不了时的入口。root 被锁定时它会跳过密码。VM：紧急模式下只按回车就得到 root shell；设了 root 密码时会询问密码 |
-| omen15：`hardware.amdgpu.overdrive` | LACT 设功耗上限需要它；它的默认 feature mask 关掉 GFXOFF 和 stutter 模式，这两个是空闲时省电用的 |
-| omen15：`nix.daemonCPUSchedPolicy` 仍为 `other` | 改成 `idle`，VM，`scx_lavd`：两个构建从两个满载进程那里拿走的份额从 49.8 % 降到 33.7 % |
-| omen15：Wi-Fi 上的 CAKE | 没有设带宽上限时，队列堆在驱动里，在 CAKE 下面 |
-| omen15：dnscrypt-proxy | 开了 `singbox.dns` 后没有人转发给它，它却在隧道外探测每个解析器 |
-| dnscrypt 的 32 个解析器名 | 11 个已不在列表里（Mullvad `e1fe953`、dns0、Quad9 5053 端口）；4 个是 `*-ecs-*`，会把客户端网段发给权威服务器 |
-| oci、rpi4-switch：`rp_filter` 生效值 2 | 生效值是 max(`all`, 接口)，而 systemd 把每个接口设成 2，所以 `all=1` 不起作用。每个接口都设 1，用网络命名空间里的 tailscaled 和 headscale 测过：路由、HTTP、3 MB 传输都正常，伪造源地址的包被丢弃 |
-| 全部主机：`DefaultTimeoutStopSec=10s` | 数据库和邮件在停止 10 秒后被 SIGKILL |
-| 全部主机：只有 `login` 有密码错误延迟 | `su` 和 `doas` 按 `pam_unix` 自己的 2 s 返回 |
-| oci：不再增加备份 | 没有别处副本的：headscale（含 noise key）、ntfy、Uptime Kuma、Miniflux、Minecraft 世界；rpi4-switch 上是 Home Assistant。WebDAV 里删掉的文件会在下一次每日同步时从 R2 副本里消失 |
-| `cache.lantian.pub`（omen15、home-manager、CI）和 `nix-cachyos-kernel` 输入 | 目前没有主机用它的包，留着供以后换回 CachyOS 内核。地址和公钥与上游 `docs/binary-cache.md` 一致。`overlays.pinned` 算出的内核路径与上游自己构建的相同，所以能命中；给它设 `nixpkgs.follows` 就不再命中 |
-| 现用版本上不起作用的设置，留着 | `lru_gen_enabled=1`、`nf_conntrack_helper`、`tcp_fack`、`tcp_low_latency`、`tcp_adv_win_scale`、OCSP stapling、`-XX:+ZGenerational`、`ly.enableGnomeKeyring`、针对扩展的 Flatpak override、蓝牙挂起钩子（PATH 里没有 `grep`）、Brave 指纹防护级别 2（只接受 1 和 3）、TradingView 带引号的代理变量 |
-
-| 待办 | 状态 |
-| --- | --- |
-| 部署顺序 | oci → rpi4-switch → omen15；oci 先用 `nh os test`，重启即还原 |
-| rpi4-switch 限速 | 第一次真正运行。VM：切换系统时不会启动这两个新 unit，因为设备早已存在；要重启，或 `systemctl start sqm-wan sqm-lan`。之后测一次上下行 |
-| omen15：ananicy-cpp | 还没决定，照旧开着。VM，nice 值依次为“没有专属规则的游戏 / 编译任务 / niri 直接启动的应用”：开着时 −4 / −4 / −12，关掉时 −10 / 0 / 0。该游戏与 niri 启动的满载应用抢 CPU 时分到的份额（`scx_lavd`）：开着 35.7 %，关掉 62.2 %。CachyOS 不建议它和 GameMode 同时用 |
 
 已部署：无。
 

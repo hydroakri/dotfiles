@@ -267,11 +267,10 @@
       [PStore]
       Storage=none
     '';
-    # root 没有密码时，rescue/emergency 不问密码直接给 root shell（设过密码则仍会询问）；留作启动失败时的本机急救入口
+    # rescue/emergency 模式强制要求 root 密码，而不是直接掉进未认证的 root
+    # shell（Kicksecure）；物理接触已经约等于沦陷，但改动成本几乎为零
     systemd.services.rescue.serviceConfig.Environment = "SYSTEMD_SULOGIN_FORCE=1";
-    systemd.services.emergency = lib.mkIf config.systemd.enableEmergencyMode {
-      serviceConfig.Environment = "SYSTEMD_SULOGIN_FORCE=1";
-    };
+    systemd.services.emergency.serviceConfig.Environment = "SYSTEMD_SULOGIN_FORCE=1";
     # 核心系统服务内存 cgroup 保底，防止内存压力下被过度压缩（grapheneos-infra；
     # 未用 systemd-oomd，这里纯粹是内存 cgroup 权重，不依赖 oomd）
     systemd.slices."-".sliceConfig = {

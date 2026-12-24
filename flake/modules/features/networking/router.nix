@@ -89,15 +89,6 @@
           builtins.head config.modules.router.lan.interfaces
         else
           null;
-
-      inherit (config.modules.router) mssClamping;
-      # An explicit MSS is an IPv4 value (the IPv6 header is 20 bytes larger); clamping to the path MTU fits both.
-      mssTables = if mssClamping.mss != null then "iptables" else "ip46tables";
-      mssRule = "POSTROUTING -o ${extInterface} -p tcp --tcp-flags SYN,RST SYN -j TCPMSS ${
-        if mssClamping.mss != null then "--set-mss ${toString mssClamping.mss}" else "--clamp-mss-to-pmtu"
-      }";
-      # Also runs before the rule is added: a firewall reload must not stack a second copy.
-      removeMssRule = "${mssTables} -t mangle -D ${mssRule} 2>/dev/null || true\n";
     in
     {
       assertions = [
@@ -199,9 +190,20 @@
       networking.firewall = {
         trustedInterfaces = config.modules.router.lan.interfaces;
         checkReversePath = lib.mkDefault false;
-        extraStopCommands = lib.mkIf mssClamping.enable removeMssRule;
-        extraCommands = lib.mkIf mssClamping.enable (
-          removeMssRule + "${mssTables} -t mangle -A ${mssRule}\n"
+        extraCommands = lib.mkIf config.modules.router.mssClamping.enable (
+          let
+            mssCmd =
+              if (config.modules.router.mssClamping.mss != null) then
+                "-j TCPMSS --set-mss ${toString config.modules.router.mssClamping.mss}"
+              else
+                "-j TCPMSS --clamp-mss-to-pmtu";
+          in
+          ''
+            ${lib.optionalString (config.modules.router.mssClamping.mss != null)
+              "iptables -t mangle -D POSTROUTING -o ${extInterface} -p tcp --tcp-flags SYN,RST SYN ${mssCmd} 2>/dev/null || true"
+            }
+            iptables -t mangle -A POSTROUTING -p tcp --tcp-flags SYN,RST SYN -o ${extInterface} ${mssCmd}
+          ''
         );
       };
 
