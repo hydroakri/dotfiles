@@ -15,7 +15,7 @@
     {
       hardware.amdgpu.overdrive.enable = lib.mkDefault true;
       services.lact = {
-        enable = lib.mkDefault true;
+        enable = lib.mkDefault false;
       };
     }
   ];

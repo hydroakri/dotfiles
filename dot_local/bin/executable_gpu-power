@@ -1,0 +1,117 @@
+#!/usr/bin/env bash
+# Detach the NVIDIA dGPU from the PCI bus and bring it back, without rebooting.
+# Usage (root): gpu-power status | off | on
+# off: stops lactd/nvidia-powerd, unloads the nvidia modules, blocks module autoload,
+#      removes the dGPU function. The HDMI audio function is left alone (removing it
+#      blocks in snd_card_free while PipeWire holds the card).
+set -u
+
+GPU=0000:01:00.0
+AUDIO=0000:01:00.1
+BRIDGE=0000:00:01.1
+SERVICES=(lactd nvidia-powerd)
+MODULES=(nvidia_drm nvidia_uvm nvidia_modeset nvidia)
+STATE=/run/gpu-power.services
+BLOCK=/run/modprobe.d/gpu-power-off.conf
+SYS=/sys/bus/pci/devices
+
+die() { echo "ERROR: $*" >&2; exit 1; }
+
+[ "$(id -u)" -eq 0 ] || die "run as root"
+
+for c in systemctl rmmod modprobe lsmod cat sleep grep find cut sort id mkdir rm pgrep seq; do
+  command -v "$c" >/dev/null || die "missing command: $c"
+done
+
+show() {
+  local s
+  echo "gpu:    $([ -e $SYS/$GPU ] && echo "present status=$(cat $SYS/$GPU/power/runtime_status) state=$(cat $SYS/$GPU/power_state)" || echo absent)"
+  echo "audio:  $([ -e $SYS/$AUDIO ] && echo "present status=$(cat $SYS/$AUDIO/power/runtime_status)" || echo absent)"
+  echo "bridge: status=$(cat $SYS/$BRIDGE/power/runtime_status 2>&1) state=$(cat $SYS/$BRIDGE/power_state 2>&1)"
+  echo "nvidia modules loaded: $(lsmod | grep -c '^nvidia')"
+  echo "autoload block: $([ -e $BLOCK ] && echo on || echo off)"
+  for s in "${SERVICES[@]}"; do echo "service $s: $(systemctl is-active "$s" 2>&1)"; done
+  if [ -r /sys/class/power_supply/BAT0/power_now ]; then
+    echo "power_now: $(( $(cat /sys/class/power_supply/BAT0/power_now) / 1000 )) mW ($(cat /sys/class/power_supply/BAT0/status))"
+  fi
+}
+
+holders() {
+  local pat p
+  for pat in '/dev/nvidia*' /dev/dri/card0 /dev/dri/renderD129; do
+    find /proc/[0-9]*/fd -maxdepth 1 -lname "$pat" 2>/dev/null
+  done | cut -d/ -f3 | sort -u | while read -r p; do echo "$p $(cat "/proc/$p/comm" 2>/dev/null)"; done
+}
+
+restore_services() {
+  [ -s "$STATE" ] || return 0
+  # lactd leaves /run/lactd.sock behind on stop and then refuses to start; clear it only if no lact process runs.
+  pgrep -f 'lact daemon' >/dev/null 2>&1 || rm -f /run/lactd.sock
+  while read -r s; do systemctl reset-failed "$s" 2>/dev/null; systemctl start "$s"; done < "$STATE"
+  : > "$STATE"
+}
+
+case "${1:-}" in
+status) show ;;
+
+off)
+  [ -e $SYS/$GPU ] || die "gpu already absent (run 'on' to restore)"
+  [ "$(cat $SYS/$GPU/vendor)" = 0x10de ] || die "$GPU is not an NVIDIA device"
+  # Keep services recorded by an earlier off whose on never restored them.
+  for s in "${SERVICES[@]}"; do
+    if systemctl is-active --quiet "$s"; then echo "$s" >> "$STATE"; systemctl stop "$s"; fi
+  done
+  [ -e "$STATE" ] && sort -u -o "$STATE" "$STATE"
+  h=$(holders)
+  if [ -n "$h" ]; then
+    echo "processes still hold the GPU:" >&2; echo "$h" >&2
+    restore_services
+    die "nothing changed"
+  fi
+  # Block autoload first, and prove the block works before anything is unloaded.
+  mkdir -p /run/modprobe.d
+  printf 'install nvidia /bin/false\n' > "$BLOCK"
+  if ! modprobe -c 2>/dev/null | grep -q '^install nvidia /bin/false'; then
+    rm -f "$BLOCK"; restore_services
+    die "modprobe does not honour $BLOCK; nothing changed"
+  fi
+  for m in "${MODULES[@]}"; do
+    if lsmod | grep -q "^$m "; then
+      ok=0
+      for _ in $(seq 1 10); do rmmod "$m" 2>/dev/null && { ok=1; break; }; sleep 1; done
+      if [ "$ok" -ne 1 ]; then
+        echo "$m refcnt=$(cat /sys/module/$m/refcnt 2>&1) holders: $(ls /sys/module/$m/holders 2>&1 | tr '\n' ' ')" >&2
+        echo "fd holders: $(holders | tr '\n' ';')" >&2
+        rm -f "$BLOCK"; restore_services; die "cannot unload $m; run 'on' to restore"
+      fi
+    fi
+  done
+  [ "$(lsmod | grep -c '^nvidia')" -eq 0 ] || { rm -f "$BLOCK"; restore_services; die "nvidia modules still loaded; run 'on' to restore"; }
+  # The write can block in the kernel; never wait on it from this shell.
+  ( echo 1 > $SYS/$GPU/remove ) &
+  w=$!
+  for _ in $(seq 1 15); do kill -0 "$w" 2>/dev/null || break; sleep 1; done
+  if kill -0 "$w" 2>/dev/null; then
+    die "gpu remove is blocked (writer pid $w in kernel); reboot to clear it"
+  fi
+  show
+  ;;
+
+on)
+  rm -f "$BLOCK"
+  # Re-enumeration after a remove can take 15-20 s; rescan again while waiting.
+  for i in $(seq 1 45); do
+    [ -e $SYS/$GPU ] && break
+    [ $(( (i - 1) % 10 )) -eq 0 ] && echo 1 > /sys/bus/pci/rescan
+    sleep 1
+  done
+  [ -e $SYS/$GPU ] || die "gpu did not come back after rescan (45 s); services left stopped, run 'on' again"
+  modprobe nvidia || die "modprobe nvidia failed"
+  modprobe nvidia_drm 2>/dev/null || true
+  for _ in $(seq 1 10); do [ -e /proc/driver/nvidia/gpus/$GPU/information ] && break; sleep 1; done
+  restore_services
+  show
+  ;;
+
+*) die "usage: $0 status|off|on" ;;
+esac
