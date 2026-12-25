@@ -183,6 +183,7 @@ binds {
     Mod+G       { spawn "flatpak" "run" "com.valvesoftware.Steam"; }
     Mod+Shift+G { spawn "flatpak" "run" "org.prismlauncher.PrismLauncher"; }
 
+    Mod+Shift+W { spawn "noctalia" "msg" "panel-toggle" "noctalia/mpvpaper:picker"; }
     Mod+Y            { spawn "noctalia" "msg" "panel-toggle" "clipboard"; }
     Mod+Escape       { spawn "noctalia" "msg" "session" "lock"; }
     Mod+Shift+Escape { spawn "noctalia" "msg" "panel-toggle" "session"; }

@@ -368,7 +368,7 @@ download_dir = "/home/hydroakri/Pictures/Wallpapers"
 
 [plugins]
 auto_update = "all"
-enabled = [ "raycursive/niri-displays", "noctalia/wallhaven", "mdj2812/mihomo-control" ]
+enabled = [ "raycursive/niri-displays", "noctalia/wallhaven", "mdj2812/mihomo-control", "noctalia/mpvpaper" ]
 
     [[plugins.source]]
     enabled = true

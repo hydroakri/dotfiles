@@ -68,6 +68,8 @@
 | 现象 | 根因 | 处置 |
 |---|---|---|
 | 模块 meta.broken：跟不上锁定内核版本 | 上游模块（如 LKRG、tirdad）对新内核 API 支持滞后 | 升级内核前先查对应上游是否支持（见 `hosts/isolive/isolive.nix` 注释）；CI 会挡掉 build 失败 |
+| omen15：独显一直不休眠，空闲 18–22 W 而不是 9–10 W。`/proc/driver/nvidia/gpus/0000:01:00.0/power` 显示 `Runtime D3 status: Not supported`，`runtime_status` 一直是 `active` | `nvidia-open` 620.73.04（nixpkgs 26.11 的 `stable`）在这台笔记本（RTX 3060 + Ryzen，xanmod 7.3.x；cachyos 7.3.6 同样）上，探测阶段就把 fine-grained RTD3 关掉了。xanmod 上的 `595.112.07` 能开启。正式版驱动不打印原因。`595.45.04`（`nvidiaPackages.beta`）在内核 7.3.10 上编译失败（缺 `linux/of_gpio.h`）。**不是原因**：niri、lactd、nvidia-powerd 占着设备；`nvidia-off` 启动项只是绕开问题 | `modules/hardware/nvidia.nix` 里用 `mkDriver` 把 `hardware.nvidia.package` 固定为 `595.112.07`。每次升级内核或 nixpkgs 后重测 | 开机后 `head -1 /proc/driver/nvidia/gpus/0000:01:00.0/power` = `Enabled (fine-grained)`，`power/runtime_status` = `suspended`，亮度 50% 时 `power_now` 约 9–10 W；`nvidia-smi` 能唤醒，25 秒内又回到 suspended |
+| omen15：写在 `boot.extraModprobeConfig` 里的 `NVreg_PreserveVideoMemoryAllocations=0` 不生效（`/proc/driver/nvidia/params` 显示 1） | `hardware.nvidia.powerManagement.enable` 让 nixpkgs 在它后面追加 `NVreg_PreserveVideoMemoryAllocations=1`，modprobe 取最后一行 | 改用 `hardware.nvidia.moduleParams.nvidia.NVreg_PreserveVideoMemoryAllocations = lib.mkForce 0` | 开机后 `grep Preserve /proc/driver/nvidia/params` |
 
 ## 实验纪律（怎么避免"机器起不来"）
 

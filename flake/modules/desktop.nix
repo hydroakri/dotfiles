@@ -508,6 +508,9 @@
       pkgs.wtype # computer-use-linux text input on Wayland
       pkgs.ydotool # computer-use-linux key/pointer input fallback
       pkgs.noctalia
+      pkgs.mpvpaper
+      pkgs.mpv
+      pkgs.socat
       # pkgs.networkmanagerapplet
       pkgs.brightnessctl
       pkgs.pavucontrol
