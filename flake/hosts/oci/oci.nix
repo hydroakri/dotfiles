@@ -815,7 +815,7 @@
       };
     };
 
-    # metasearch（github.com/hydroakri/metasearch，分支 feat/aggregate-search）：
+    # metasearch（github.com/hydroakri/metasearch，分支 main）：
     # Cloudflare 免费版 Worker 的 CPU 上限放不下搜索请求（1102），所以在本机用 wrangler dev（workerd）跑。
     # 代码在每次启动时 git 拉最新并 bun install，更新 = `systemctl restart metasearch`。
     # D1 是本地 sqlite（/var/lib/metasearch/state），限流器是 miniflare 内置的。
@@ -830,7 +830,7 @@
     systemd.services.metasearch =
       let
         repo = "https://github.com/hydroakri/metasearch.git";
-        branch = "feat/aggregate-search";
+        branch = "main";
         prepare = pkgs.writeShellScript "metasearch-prepare" ''
           set -eu
           # 只打印失败的命令原文（不展开变量），免得密钥进日志
@@ -849,6 +849,8 @@
           {
             echo "JWT_SECRET=$(cat "$STATE_DIRECTORY/jwt_secret")"
             echo "DDG_RELAY_URL=http://127.0.0.1:8788/ddg"
+            # wrangler dev 压缩时不刷新缓冲，会把整页憋到结果出来才发
+            echo "UNCOMPRESSED_HTML=true"
             echo "DDG_RELAY_SECRET=$(cat "$CREDENTIALS_DIRECTORY/ddg")"
           } > .dev.vars
           node node_modules/wrangler/bin/wrangler.js d1 migrations apply kagi-sessions --local --persist-to "$STATE_DIRECTORY/state"
