@@ -110,6 +110,55 @@
       ];
     };
 
+    # NZ egress for the xray service on oci. Design and rollback: hosts/rpi4/README.md.
+    systemd.services.nz-egress-socks = {
+      description = "SOCKS5 egress for oci (tailnet only)";
+      after = [ "tailscaled.service" ];
+      wants = [ "tailscaled.service" ];
+      wantedBy = [ "multi-user.target" ];
+      serviceConfig = {
+        # Binding fails until tailscale0 has its address; Restart covers boot ordering.
+        ExecStart = "${pkgs.microsocks}/bin/microsocks -q -i 100.64.0.5 -p 1080";
+        Restart = "always";
+        RestartSec = 5;
+        DynamicUser = true;
+        # Private ranges are unreachable through the proxy; 127.0.0.1 stays open for the local resolver.
+        IPAddressDeny = [
+          "10.0.0.0/8"
+          "172.16.0.0/12"
+          "192.168.0.0/16"
+          "169.254.0.0/16"
+          "100.64.0.0/16"
+          "fc00::/7"
+          "fe80::/10"
+        ];
+        IPAddressAllow = [
+          "100.64.0.1"
+          "127.0.0.1"
+          "::1"
+        ];
+        NoNewPrivileges = true;
+        PrivateTmp = true;
+        PrivateDevices = true;
+        ProtectSystem = "strict";
+        ProtectHome = true;
+        ProtectKernelTunables = true;
+        ProtectKernelModules = true;
+        ProtectControlGroups = true;
+        RestrictAddressFamilies = [
+          "AF_INET"
+          "AF_INET6"
+        ];
+        CapabilityBoundingSet = "";
+        MemoryDenyWriteExecute = true;
+        SystemCallFilter = [ "@system-service" ];
+      };
+    };
+    # Only oci (100.64.0.1) may reach the proxy; other tailnet nodes are dropped by the firewall.
+    networking.firewall.extraCommands = ''
+      iptables -w -A nixos-fw -i tailscale0 -s 100.64.0.1 -p tcp --dport 1080 -j nixos-fw-accept
+    '';
+
     # Feeds that block datacenter IPs are fetched from this home WAN IP and pushed into Miniflux on oci.
     sops.secrets.miniflux_api_key.sopsFile = ../../modules/features/secrets/rpi4.yaml;
     systemd.services.miniflux-push-blocked = {

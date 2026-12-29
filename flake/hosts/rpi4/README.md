@@ -24,3 +24,17 @@ oci 的 Miniflux 抓不到的訂閱(站點對數據中心 IP 做機器人檢測)
 - `rpi4-switch.nix` 的 `ExecStart` 裡每個 `FEED_ID=URL` 對應一個 Miniflux 訂閱,`FEED_ID` 是 Miniflux 資料庫裡的 id(現在:14 = The Quietus,20 = iFixit News,31 = Solidot,66 = 酒神少女)。重建訂閱後要同步改
 - 66 酒神少女:RSS 代理 `feed.xyzfm.space` 有 IP 白名單(家裡 403,oci 報無法解析格式),腳本改為直接解析小宇宙節目頁內嵌的資料,只有最近 15 集;網址是 `https://www.xiaoyuzhoufm.com/podcast/<id>`,不是 RSS
 - 被推進來的訂閱本身在 Miniflux 裡仍會嘗試自己抓取並報錯;報錯不影響推送進來的條目是否可見這一點尚未驗證
+
+## nz-egress-socks(`rpi4-switch`)
+
+oci 上 xray 的出口可選家裡 NZ 寬帶:`rpi4-switch` 上的 microsocks 只綁 `100.64.0.5:1080`(tailnet),oci 的 xray 以 SOCKS outbound 連過來。
+
+| 項目 | 設定 |
+|---|---|
+| 來源限制 | 防火牆只放行 `tailscale0` 上 `100.64.0.1`(oci)到 TCP 1080 |
+| 目的限制 | unit 的 `IPAddressDeny` 擋 RFC1918、鏈路本地、`100.64.0.0/16`(tailnet 節點),只放行 oci、`127.0.0.1`(本機解析器) |
+| 已知缺口 | `127.0.0.1` 為了本機 DNS 必須放行,持有 xray 的人理論上能經 SOCKS 連到 rpi4 的本機端口;oci 側 xray 路由已擋 `127.0.0.0/8` |
+| 不支援 | UDP(microsocks 無 UDP ASSOCIATE);QUIC 沿用 oci 的 `direct` UDP/443 規則 |
+| 切換 | oci 上 `EGRESS=nz doas bash update.sh ...`;回滾把 `EGRESS=warp` 同樣重跑 |
+| 失效行為 | xray 每 20 秒經 NZ 探測;NZ 不可用時 balancer 回落到 WARP,兩者都斷則連線失敗 |
+| 驗證(2026-12-29) | 本機以 oci 同版 xray 26.3.27 + 兩個 microsocks 模擬:健康→nz,nz 斷→warp,恢復→nz,全斷→失敗;rpi4 側僅 `nix eval` 與 `nix flake check` 通過,未在機器上跑過 |
