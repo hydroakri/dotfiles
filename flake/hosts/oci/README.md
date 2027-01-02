@@ -41,7 +41,7 @@
 - `_smtp._tls.hydroakri.cc` TXT:`v=TLSRPTv1; rua=mailto:tls-reports@hydroakri.cc`
 - `_dmarc.hydroakri.cc` TXT:`p=quarantine`(舊 Cloudflare Email Routing 年代留下的,現在繼續沿用,不用動)
 - **DNSSEC**:Cloudflare Dashboard → 這個 zone → DNS → 開關,domain 是在 CF 買的所以不用跨註冊商處理 DS 記錄,開了才能發布下面的 TLSA
-- `_25._tcp.mail.hydroakri.cc` **TLSA**(DANE,usage 3 / selector 1 / matching-type 1):值是目前這張憑證公鑰的 SHA-256 hash,算法見下方指令。因為 `security.acme.certs."hydroakri.cc"` 設了 `extraLegoRenewFlags = [ "--reuse-key" ]`,續期只換憑證不換金鑰,**續期不會使這條記錄失效**。證書目錄哈希的輸入(`keyType`、`extraLego*Flags`、`dnsProvider`、ACME server、email)任一變動都會換目錄並生成新金鑰,`--reuse-key` 無舊金鑰可用。`keyType` 已在 `oci.nix` 顯式固定,避免跟隨 nixpkgs 預設值;改動上述選項後必須重算 TLSA:
+- `_25._tcp.mail.hydroakri.cc`、`_465._tcp.mail.hydroakri.cc`、`_993._tcp.mail.hydroakri.cc` **TLSA**(DANE,usage 3 / selector 1 / matching-type 1,三條同值;25 給外部 MTA,465/993 給開了 DANE 檢查的郵件客戶端):值是目前這張憑證公鑰的 SHA-256 hash,算法見下方指令。因為 `security.acme.certs."hydroakri.cc"` 設了 `extraLegoRenewFlags = [ "--reuse-key" ]`,續期只換憑證不換金鑰,**續期不會使這些記錄失效**。證書目錄哈希的輸入(`keyType`、`extraLego*Flags`、`dnsProvider`、ACME server、email)任一變動都會換目錄並生成新金鑰,`--reuse-key` 無舊金鑰可用。`keyType` 已在 `oci.nix` 顯式固定,避免跟隨 nixpkgs 預設值;改動上述選項後必須重算 TLSA:
   ```bash
   openssl x509 -in /var/lib/acme/hydroakri.cc/cert.pem -noout -pubkey \
     | openssl pkey -pubin -outform DER \
@@ -152,7 +152,13 @@ curl http://127.0.0.1:8008/_synapse/admin/v1/... -H "Authorization: Bearer <admi
 
 **聯邦委派**:`matrix.hydroakri.cc` 的 `/.well-known/matrix/server` 回應 `fed.hydroakri.cc:8448`,實際聯邦流量直連真實 IP(見上方 DNS 章節),不經過 cloudflared tunnel。
 
-**假設**(低風險,之後想改隨時改,不用重新部署其他東西):`element.hydroakri.cc` 的 `config.json`(`oci.nix` 檔案頂部 `elementWebConf`)目前 `disable_custom_urls = true`(鎖死单一 homeserver,登入頁不能手動換);`default_federate = true`(新建房間預設可聯邦,跟 homeserver 聯邦開關一致)。voice/video(Element Call)、ntfy 的 Matrix Push Gateway 支援都還沒接,見任務書原始 brief 的「已知未驗證清單」。
+**假設**(低風險,之後想改隨時改,不用重新部署其他東西):`element.hydroakri.cc` 的 `config.json`(`oci.nix` 檔案頂部 `elementWebConf`)目前 `disable_custom_urls = true`(鎖死单一 homeserver,登入頁不能手動換);`default_federate = true`(新建房間預設可聯邦,跟 homeserver 聯邦開關一致)。voice/video(Element Call)還沒接,見任務書原始 brief 的「已知未驗證清單」。
+
+**ntfy 推送 ACL**(存在 `/var/lib/ntfy-sh/user.db`,重建後需手動跑):ntfy 是 `auth-default-access = "deny-all"`,synapse 推送不帶帳號,缺這條會 403。
+
+```bash
+doas ntfy access '*' 'up*' write-only
+```
 
 ## 9. Minecraft
 

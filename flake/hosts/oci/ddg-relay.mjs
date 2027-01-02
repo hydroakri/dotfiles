@@ -9,8 +9,7 @@
 //   wrangler secret put DDG_RELAY_URL      # e.g. https://ddg-relay.example.com/ddg
 //   wrangler secret put DDG_RELAY_SECRET   # the same string as RELAY_SECRET
 //
-// It only ever contacts html.duckduckgo.com and only for a search query, so it
-// is not an open proxy. Put it behind TLS (a reverse proxy or a tunnel).
+// Destinations are fixed. Put the authenticated endpoints behind TLS.
 
 import { execFile } from "node:child_process";
 import { randomBytes, timingSafeEqual } from "node:crypto";
@@ -33,7 +32,7 @@ const same = (a, b) => {
 };
 
 // a fresh SOCKS username makes Tor use a new circuit, hence a new exit
-const fetchViaTor = (query) =>
+const fetchViaTor = (query, signal) =>
   new Promise((resolve, reject) => {
     const proxy = `socks5h://${randomBytes(6).toString("hex")}:x@${TOR}`;
     execFile(
@@ -52,7 +51,7 @@ const fetchViaTor = (query) =>
         `q=${query}`,
         "https://html.duckduckgo.com/html/",
       ],
-      { maxBuffer: 4 * 1024 * 1024 },
+      { signal, maxBuffer: 4 * 1024 * 1024 },
       (err, stdout) => (err ? reject(err) : resolve(stdout)),
     );
   });
@@ -62,7 +61,7 @@ const fetchViaTor = (query) =>
 const SP_PATH =
   /^\/(?:do\/search\?|sp\/search\?|\.within\.website\/x\/cmd\/anubis\/api\/pass-challenge\?)?[\x21-\x7e]*$/;
 
-const startpageViaTor = (session, path, cookie) =>
+const startpageViaTor = (session, path, cookie, signal) =>
   new Promise((resolve, reject) => {
     const args = [
       "-sS",
@@ -79,7 +78,7 @@ const startpageViaTor = (session, path, cookie) =>
     execFile(
       "curl",
       args,
-      { maxBuffer: 6 * 1024 * 1024, encoding: "utf8" },
+      { signal, maxBuffer: 6 * 1024 * 1024, encoding: "utf8" },
       (err, out) => {
         if (err) return reject(err);
         const cut = out.indexOf("\r\n\r\n");
@@ -112,6 +111,14 @@ createServer(async (req, res) => {
     return end(404);
   if (!same(String(req.headers["x-relay-secret"] || ""), SECRET))
     return end(401);
+  const controller = new AbortController();
+  // A tunnel may delay disconnects. Bound the whole retry loop as well.
+  const deadline = setTimeout(() => controller.abort(), 12_000);
+  res.once("close", () => {
+    clearTimeout(deadline);
+    controller.abort();
+  });
+  const { signal } = controller;
   let raw = "";
   for await (const chunk of req) {
     raw += chunk;
@@ -137,7 +144,7 @@ createServer(async (req, res) => {
     try {
       return end(
         200,
-        JSON.stringify(await startpageViaTor(session, path, cookie)),
+        JSON.stringify(await startpageViaTor(session, path, cookie, signal)),
         "application/json",
       );
     } catch {
@@ -151,9 +158,9 @@ createServer(async (req, res) => {
     return end(400);
   }
   if (!query || query.length > 500) return end(400);
-  for (let i = 0; i < TRIES; i++) {
+  for (let i = 0; i < TRIES && !signal.aborted; i++) {
     try {
-      const html = await fetchViaTor(query);
+      const html = await fetchViaTor(query, signal);
       if (!blocked(html) && html.includes("result__a"))
         return end(200, html, "text/html; charset=utf-8");
     } catch {}

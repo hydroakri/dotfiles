@@ -15,6 +15,7 @@ import json
 import os
 import re
 import sys
+import time
 import urllib.error
 import urllib.request
 import xml.etree.ElementTree as ET
@@ -25,6 +26,8 @@ UA = "miniflux-push-blocked/1 (home fetch for a self-hosted Miniflux)"
 MAX_BODY = 8 * 1024 * 1024
 FRESH_DAYS = 7  # on the first run, older items are imported as already read
 STATE_KEEP = 1000  # ids remembered per feed
+FETCH_TRIES = 3
+FAIL_RUNS = 6  # consecutive failed fetches of one feed before the run fails
 
 
 def local(tag):
@@ -142,6 +145,16 @@ def fetch(url):
     return data
 
 
+def fetch_retry(url):
+    for attempt in range(1, FETCH_TRIES + 1):
+        try:
+            return fetch(url)
+        except OSError:
+            if attempt == FETCH_TRIES:
+                raise
+            time.sleep(5 * attempt)
+
+
 class MinifluxError(Exception):
     pass
 
@@ -220,11 +233,15 @@ def main(argv):
             continue
         try:
             parse = parse_xiaoyuzhou if url.startswith(XYZ_PREFIX) else parse_feed
-            items = parse(fetch(url))
+            items = parse(fetch_retry(url))
         except Exception as e:
-            print(f"feed {fid}: fetch/parse failed ({e})", file=sys.stderr)
-            failed += 1
+            streak = state.setdefault("fetch_failures", {}).get(fid, 0) + 1
+            state["fetch_failures"][fid] = streak
+            print(f"feed {fid}: fetch/parse failed, run {streak} in a row ({e})", file=sys.stderr)
+            if streak >= FAIL_RUNS:
+                failed += 1
             continue
+        state.get("fetch_failures", {}).pop(fid, None)
         known = state["feeds"].get(fid)
         first_run = known is None
         seen = list(known or [])
