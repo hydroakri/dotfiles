@@ -771,14 +771,15 @@
       };
     };
 
-    # metasearch 的 DuckDuckGo 中继：Worker 不能走 Tor，DDG 对机房/Cloudflare 出口弹图片验证码，
-    # 所以经本机 Tor 取 html 结果再转回去。脚本来自 metasearch 仓库 relay/ddg-relay.mjs。
-    # 只监听 127.0.0.1:8788，不对外暴露；同机的 metasearch 服务直接连它
+    # metasearch 的搜索中继，由 DuckDuckGo 和 Startpage 共用。
+    # 脚本来自 metasearch 仓库 relay/ddg-relay.mjs。
+    # 只监听 127.0.0.1:8788；Worker 经现有 Tunnel 访问，同机 metasearch 直接连接
     services.tor = {
       enable = true;
       client.enable = true; # 仅本机 SOCKS5 127.0.0.1:9050，不做中继节点
     };
-    systemd.services.ddg-relay = {
+    systemd.services.metasearch-relay = {
+      description = "MetaSearch relay for DuckDuckGo and Startpage";
       after = [ "tor.service" ];
       requires = [ "tor.service" ];
       wantedBy = [ "multi-user.target" ];
@@ -798,6 +799,7 @@
         Restart = "always";
         RestartSec = 3;
         DynamicUser = true;
+        # 保留原状态目录，避免 unit 改名时重新生成密钥。
         StateDirectory = "ddg-relay";
         StateDirectoryMode = "0700";
         MemoryMax = "200M";
@@ -859,11 +861,11 @@
       {
         after = [
           "network-online.target"
-          "ddg-relay.service"
+          "metasearch-relay.service"
         ];
         wants = [
           "network-online.target"
-          "ddg-relay.service"
+          "metasearch-relay.service"
         ];
         wantedBy = [ "multi-user.target" ];
         path = [
@@ -988,6 +990,9 @@
           "element.hydroakri.cc" = {
             service = "https://127.0.0.1:443";
             originRequest.originServerName = "element.hydroakri.cc";
+          };
+          "relay.hydroakri.cc" = {
+            service = "http://127.0.0.1:8788"; # /ddg 和 /sp 由中继校验 x-relay-secret
           };
           "search.hydroakri.cc" = {
             service = "http://127.0.0.1:8799"; # metasearch（wrangler dev），只在回环上
